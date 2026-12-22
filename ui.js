@@ -319,10 +319,6 @@ function uiUpdateHud(force) {
   $('xpFill').style.width = clamp(S.exp / need * 100, 0, 100) + '%';
   $('xpTxt').textContent = (S.exp / need * 100).toFixed(1) + '%';
   $('acTxt').textContent = ST.ac;
-  const wp = P.weightPct || 0;
-  $('wtFill').style.width = clamp(wp, 0, 100) + '%';
-  $('wtFill').classList.toggle('over', wp >= 50);
-  $('wtTxt').textContent = wp + '%';
   const sat = Math.round(S.satiety);
   $('satFill').style.width = clamp(sat, 0, 100) + '%';
   $('satFill').classList.toggle('low', sat <= 20);
@@ -421,7 +417,7 @@ function buildBagBody(body) {
   // 상단 요약
   const top = el('div', 'shop-gold');
   top.appendChild(el('i', 'coin'));
-  const gs = el('span', null, `${S.gold} 골드 · 무게 ${P.weight || curWeight()} / ${ST.maxWeight} (${Math.round((curWeight() / ST.maxWeight) * 100)}%)`);
+  const gs = el('span', null, `${S.gold} 골드 · 장비 ${S.inventory.length}개`);
   top.appendChild(gs);
   body.appendChild(top);
 
@@ -447,7 +443,7 @@ function buildBagBody(body) {
   body.appendChild(eq);
 
   // 인벤토리
-  body.appendChild(el('div', 'sec-title', `장비 가방 (${S.inventory.length}/24)`));
+  body.appendChild(el('div', 'sec-title', `장비 가방 (${S.inventory.length}개)`));
   const grid = el('div', 'inv-grid');
   if (!S.inventory.length) grid.appendChild(el('div', 'inv-empty', '가방이 비어 있습니다. 사냥으로 장비를 얻어 보세요.'));
   for (const it of S.inventory) {
@@ -497,7 +493,7 @@ function buildBagBody(body) {
         stats.appendChild(line);
       }
     }
-    stats.appendChild(el('div', null, `무게 ${b.w} · 판매가 ${sellPrice(it)} 골드`));
+    stats.appendChild(el('div', null, `판매가 ${sellPrice(it)} 골드`));
     box.appendChild(stats);
     const actions = el('div', 'detail-actions');
     if (bagSel.equipped) {
@@ -534,7 +530,7 @@ function buildBagBody(body) {
     const ico = el('span', 'shop-ico'); ico.appendChild(iconFor(kind, key)); row.appendChild(ico);
     const nm = el('span', 'shop-name');
     nm.appendChild(el('b', null, `${def.name} × ${cnt}`));
-    nm.appendChild(el('span', null, `${def.desc} · 무게 ${def.w}`));
+    nm.appendChild(el('span', null, def.desc));
     row.appendChild(nm);
     if (kind === 'potion') {
       const ub = el('button', 'btn small bag-use', '사용');
@@ -547,7 +543,7 @@ function buildBagBody(body) {
   for (const k of ['red', 'orange', 'blue', 'haste', 'move_haste', 'atk_haste', 'meat']) mkRow('potion', k);
   for (const k of ['weapon', 'armor', 'teleport', 'return', 'transform']) mkRow('scroll', k);
   body.appendChild(list);
-  body.appendChild(el('div', 'help-text', '무게가 50%를 넘으면 HP 자연 회복이 멈추고, 90%를 넘으면 이동이 느려집니다. 무거우면 상점에 장비를 팔거나 물약을 쓰세요.'));
+  body.appendChild(el('div', 'help-text', '가방에 아이템을 제한 없이 자유롭게 보관할 수 있습니다.'));
 }
 
 /* ---------- 스탯 ---------- */
@@ -585,13 +581,12 @@ function buildStatsBody(body) {
   addSum('최대 HP', ST.maxHp);
   addSum('최대 MP', ST.maxMp);
   addSum('치명타', Math.round(ST.crit * 100) + '%');
-  addSum('무게 한도', ST.maxWeight);
   addSum('남은 스탯 포인트', S.statPoints);
   body.appendChild(sum);
   const descs = {
-    STR: '근접(기사) 공격력 +1.1 · 무게 한도 +2',
+    STR: '근접(기사) 공격력 +1.1',
     DEX: '요정 공격력 +1.15 · 치명타 확률 +0.6%',
-    CON: '최대 HP +6 · 방어력 +0.35 · 무게 한도 +1.5',
+    CON: '최대 HP +6 · 방어력 +0.35',
     INT: '마법사 공격력 +1.2 · 최대 MP +3',
     WIS: '최대 MP +3 · MP 자연 회복 +0.25',
     CHA: '골드 획득 +0.4% · 장비 판매가 +1%'
@@ -624,7 +619,7 @@ function openShop() {
 }
 function buildShopBody(body) {
   const top = el('div', 'shop-gold');
-  top.appendChild(el('i', 'coin')); top.appendChild(el('span', null, `보유 골드 ${S.gold} · 무게 ${curWeight()} / ${ST.maxWeight}`));
+  top.appendChild(el('i', 'coin')); top.appendChild(el('span', null, `보유 골드 ${S.gold}`));
   body.appendChild(top);
   body.appendChild(el('div', 'sec-title', '사기'));
   const list = el('div', 'shop-list');
@@ -657,7 +652,7 @@ function buildShopBody(body) {
       body.appendChild(row);
     }
   }
-  body.appendChild(el('div', 'help-text', '무게가 50%를 넘으면 자연 회복이 멈춥니다. 강화 주문서는 대장장이에게 가져가세요.'));
+  body.appendChild(el('div', 'help-text', '강화 주문서는 대장장이에게 가져가세요.'));
 }
 
 /* ---------- 대장장이 ---------- */

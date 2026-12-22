@@ -28,7 +28,7 @@ let P = {
   dodgeT: 0, dodgeMax: 0.28, dodgeDX: 0, dodgeDY: 0, dodgeSpeed: 9.5, dodgeCd: 0, iframe: 0,
   skillCd: [0, 0, 0], potionCd: 0, hurtFlash: 0, dead: false,
   target: null, moveDest: null, path: null, pathI: 0, stuckT: 0, pendingInteract: null,
-  lastCombatT: -99, weight: 0, weightPct: 0, weightWarned: false, fountainLogged: false,
+  lastCombatT: -99, fountainLogged: false,
   buffs: { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }, volley: null
 };
 let MON = [], LOOT = [], PROJ = [], TEL = [], FX = [], PARTS = [], FLOATS = [];
@@ -194,7 +194,7 @@ function loadAll() {
   S.armor = jsonOr(lsGet(KEYS.armor), null);
   if (S.armor && !ITEM_BASE[S.armor.base]) S.armor = null;
   const inv = jsonOr(lsGet(KEYS.inventory), []);
-  S.inventory = Array.isArray(inv) ? inv.filter(it => it && ITEM_BASE[it.base]).slice(0, 24) : [];
+  S.inventory = Array.isArray(inv) ? inv.filter(it => it && ITEM_BASE[it.base]) : [];
   P.cls = cls;
   recalc();
   P.hp = clamp(numOr(lsGet(KEYS.hp), ST.maxHp), 1, ST.maxHp);
@@ -229,7 +229,6 @@ function recalc() {
   d.spd = c.spd;
   d.mpRegen = 1.5 + st.WIS * 0.25;
   d.hpRegen = 1.0 + st.CON * 0.08;
-  d.maxWeight = Math.round(60 + st.STR * 2 + st.CON * 1.5 + (lv - 1) * 3);
   d.critMult = 1.75;
   d.weaponEnh = S.weapon ? S.weapon.enh : 0;
   d.potionCd = c.potionCd;
@@ -242,16 +241,6 @@ function clampVitals() {
   P.mp = clamp(P.mp, 0, ST.maxMp);
 }
 
-/* ---------- 무게 ---------- */
-function curWeight() {
-  let w = 0;
-  if (S.weapon) w += ITEM_BASE[S.weapon.base].w * 0.5;
-  if (S.armor) w += ITEM_BASE[S.armor.base].w * 0.5;
-  for (const it of S.inventory) w += ITEM_BASE[it.base].w;
-  for (const k in S.potions) w += (S.potions[k] || 0) * CONSUMABLES[k].w;
-  for (const k in S.scrolls) w += (S.scrolls[k] || 0) * SCROLLS[k].w;
-  return Math.round(w * 10) / 10;
-}
 function sellPrice(item) {
   const b = ITEM_BASE[item.base];
   return Math.round((RARITY[b.rar].sell + item.enh * 20) * (1 + (S.stats.CHA - 10) * 0.01));
@@ -395,7 +384,6 @@ function moveSpeedNow() {
   if (P.buffs.moveHaste > 0) sp *= 1.35;
   if (P.buffs.transform > 0) sp *= 1.08;
   if (S.satiety <= 0) sp *= 0.9;
-  if ((P.weightPct || 0) >= 90) sp *= 0.85;
   if (P.volley) sp *= 0.85;
   return sp;
 }
@@ -909,21 +897,12 @@ function spawnDrops(m) {
       id: uidSeq++, alive: true, fx: m.fx, fy: m.fy,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 10, vz: 70 + Math.random() * 45, t: 0,
       kind: dr.kind, key: dr.key, amount: dr.amount, item: dr.item,
-      fly: false, blocked: false, spd: 0, retryT: 0,
+      fly: false, spd: 0,
       hold: Math.min(0.5, 0.36 + Math.random() * 0.08 + di * 0.01)
     });
   }
 }
-let roomLogT = -9;
-const ROOM_LOG_CD = 3.0; // 가방/무게 초과 안내 스팸 방지 쿨타임(초)
-function noRoomLog(msg, floatMsg) {
-  if (gTime - roomLogT < ROOM_LOG_CD) return;
-  roomLogT = gTime;
-  addLog(msg || '무게가 너무 무거워 획득하지 못했습니다.', '#d88a6a');
-  addFloat(P.fx, P.fy, 1.6, floatMsg || '무게 초과!', '#e08a6a', 12);
-  sfx('deny');
-}
-// 획득 성공하면 true, 가방/무게 한도 초과로 남기면 false
+// 획득 성공하면 true
 function tryPickup(l) {
   if (l.kind === 'gold') {
     const amt = Math.max(1, Math.round(l.amount));
@@ -935,22 +914,18 @@ function tryPickup(l) {
   }
   if (l.kind === 'potion') {
     const c = CONSUMABLES[l.key];
-    if (curWeight() + c.w > ST.maxWeight) { noRoomLog('무게가 너무 무거워 획득하지 못했습니다.', '무게 초과!'); return false; }
     S.potions[l.key] = (S.potions[l.key] || 0) + 1; l.alive = false;
     sfx('item'); addLog(`${c.name}${josa(c.name, '을', '를')} 획득했습니다.`, '#cfe0b0');
     addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#cfe0b0', 12); saveAll(); return true;
   }
   if (l.kind === 'scroll') {
     const c = SCROLLS[l.key];
-    if (curWeight() + c.w > ST.maxWeight) { noRoomLog('무게가 너무 무거워 획득하지 못했습니다.', '무게 초과!'); return false; }
     S.scrolls[l.key] = (S.scrolls[l.key] || 0) + 1; l.alive = false;
     sfx('item'); addLog(`${c.name}${josa(c.name, '을', '를')} 획득했습니다.`, '#d8cfa8');
     addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#d8cfa8', 12); saveAll(); return true;
   }
   if (l.kind === 'equip') {
-    if (S.inventory.length >= 24) { noRoomLog('가방이 가득 차 획득하지 못했습니다.', '가방 가득!'); return false; }
     const b = ITEM_BASE[l.item.base];
-    if (curWeight() + b.w > ST.maxWeight) { noRoomLog('무게가 너무 무거워 획득하지 못했습니다.', '무게 초과!'); return false; }
     S.inventory.push(l.item); l.alive = false;
     sfx('item');
     addLog(`${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다.`, RARITY[b.rar].color);
@@ -1041,9 +1016,7 @@ function equipItem(item) {
 function unequipItem(kind) {
   const item = kind === 'weapon' ? S.weapon : S.armor;
   if (!item) return false;
-  if (S.inventory.length >= 24) { addLog('가방이 가득 찼습니다.', '#d8a080'); return false; }
   const b = ITEM_BASE[item.base];
-  if (S.inventory.length + 0 >= 24) return false;
   S.inventory.push(item);
   if (kind === 'weapon') S.weapon = null; else S.armor = null;
   recalc(); clampVitals();
@@ -1070,8 +1043,6 @@ function sellItem(item) {
 }
 function buyItem(kind, key, price) {
   if (S.gold < price) { addLog('골드가 부족합니다.', '#d8a080'); sfx('deny'); return false; }
-  const w = kind === 'potion' ? CONSUMABLES[key].w : SCROLLS[key].w;
-  if (curWeight() + w > ST.maxWeight) { addLog('무게가 너무 무거워 더 살 수 없습니다.', '#d8a080'); sfx('deny'); return false; }
   S.gold -= price;
   if (kind === 'potion') S.potions[key] = (S.potions[key] || 0) + 1; else S.scrolls[key] = (S.scrolls[key] || 0) + 1;
   const nm = kind === 'potion' ? CONSUMABLES[key].name : SCROLLS[key].name;
@@ -1542,15 +1513,7 @@ function updateLoot(dt) {
     if (P.dead) continue;
     const dx = P.fx - l.fx, dy = P.fy - l.fy;
     const d0 = Math.hypot(dx, dy);
-    // 2) 가방/무게 초과로 남은 아이템: 바닥에 그대로 두고, 가까이 오면 다시 시도
-    if (l.blocked) {
-      if (d0 < 1.15 && gTime >= (l.retryT || 0)) {
-        l.retryT = gTime + 1.5;
-        if (tryPickup(l)) continue;
-      }
-      continue;
-    }
-    // 3) 오토 루팅: 모든 드롭이 플레이어 쪽으로 자석처럼 빨려 들어온다
+    // 2) 오토 루팅: 모든 드롭이 플레이어 쪽으로 자석처럼 빨려 들어온다
     l.fly = true;
     l.spd = Math.min(26, (l.spd || 5.5) + 36 * dt);
     if (d0 > 0.0001) {
@@ -1559,13 +1522,7 @@ function updateLoot(dt) {
     }
     l.z = Math.min(26, (l.z || 0) + 70 * dt); // 끌려가며 살짝 떠오름
     const d = Math.hypot(P.fx - l.fx, P.fy - l.fy);
-    if (d <= 0.45) {
-      if (!tryPickup(l)) {
-        // 획득 실패(가방 가득/무게 초과): 억지로 지우지 않고 바닥에 남김
-        l.fly = false; l.blocked = true; l.spd = 0; l.z = 0; l.vx = 0; l.vy = 0;
-        l.retryT = gTime + 1.5;
-      }
-    }
+    if (d <= 0.45) tryPickup(l);
   }
   for (let i = LOOT.length - 1; i >= 0; i--) if (!LOOT[i].alive) LOOT.splice(i, 1);
 }
@@ -1668,9 +1625,6 @@ function update(dt) {
     if (satBefore > 0 && S.satiety <= 0) addLog('굶주림으로 자연 회복이 멈췄습니다.', '#e08a6a');
     if (gTime - (P.lastSatSave || 0) > 20) { P.lastSatSave = gTime; saveAll(); }
   }
-  P.weight = curWeight(); P.weightPct = Math.round(P.weight / ST.maxWeight * 100);
-  if (P.weightPct >= 50 && !P.weightWarned) { P.weightWarned = true; addLog('짐이 무거워 자연 회복이 멈췄습니다. (무게 50% 이상)', '#e0b070'); }
-  if (P.weightPct < 50) P.weightWarned = false;
   if (!P.dead) {
     updatePlayerMove(dt);
     if (attackHeldNow() && P.atkT <= 0 && P.dodgeT <= 0) tryPlayerAttack();
@@ -1708,7 +1662,7 @@ function update(dt) {
   }
   // 자연 회복
   if (!P.dead && gTime - P.lastCombatT > 5) {
-    const okRegen = P.weightPct < 50 && S.satiety > 0;
+    const okRegen = S.satiety > 0;
     if (okRegen) P.hp = Math.min(ST.maxHp, P.hp + ST.hpRegen * dt);
     P.mp = Math.min(ST.maxMp, P.mp + ST.mpRegen * dt * (okRegen ? 1 : 0.35));
   }

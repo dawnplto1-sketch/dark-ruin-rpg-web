@@ -168,8 +168,6 @@ h1,h2,h3,p{ margin:0; }
 .ch-stats .cs{ display:flex; align-items:center; gap:4px; white-space:nowrap; }
 .ch-stats b{ color:#f2e2bc; font-weight:400; }
 .ch-stats .gauge.sm{ width:34px; height:7px; flex:0 0 34px; }
-#wtFill{ background:linear-gradient(180deg,#e0b45a,#9a7428); }
-#wtFill.over{ background:linear-gradient(180deg,#e06a50,#9a2a1c); }
 #satFill{ background:linear-gradient(180deg,#8fd08a,#4a8a4a); }
 #satFill.low{ background:linear-gradient(180deg,#e07a5a,#a83a24); }
 .ch-stats .gold{ margin-left:auto; color:#ffd166; }
