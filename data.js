@@ -14,7 +14,8 @@ const KEYS = {
   stats: 'dark_ruin_rpg_stats', statPoints: 'dark_ruin_rpg_stat_points',
   satiety: 'dark_ruin_rpg_satiety', alignment: 'dark_ruin_rpg_alignment',
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
-  sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills'
+  sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills',
+  autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone'
 };
 
 /* ---------- 도트 스프라이트 (문자열 맵 → 팔레트) ---------- */

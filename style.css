@@ -425,10 +425,32 @@ h1,h2,h3,p{ margin:0; }
 .bulk-info b + div{ margin-top:2px; }
 .bulk-actions{ display:flex; flex-wrap:wrap; gap:6px; }
 .bulk-actions .btn{ flex:1 1 140px; min-width:0; min-height:40px; padding:6px 8px; white-space:normal; line-height:1.25; }
+.bulk-actions.bulk-sell-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
+.bulk-sell-grid .btn{ width:100%; min-width:0; min-height:44px; padding:6px 6px; font-size:11.5px; white-space:normal; line-height:1.25; }
 .bulk-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
 .bulk-chips .btn{ flex:1 1 58px; min-width:0; min-height:40px; padding:5px 6px; }
 .bulk-result{ margin-top:6px; padding:10px 11px; background:rgba(0,0,0,.28); border:1px solid #5a4a32; border-radius:10px; }
 .bulk-result .bulk-info:last-child{ margin-bottom:0; }
+
+/* 오프라인 사냥 정산 모달 */
+.offline-box{ display:flex; flex-direction:column; gap:8px; }
+.offline-head b{ display:block; font-family:Galmuri11, sans-serif; font-size:14px; font-weight:400; color:#ffe0a0; line-height:1.45; }
+.offline-note{ margin-top:3px; font-size:11px; color:#a89678; line-height:1.45; }
+.offline-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
+.offline-cell{ display:flex; flex-direction:column; gap:2px; min-width:0; padding:8px 9px; background:rgba(0,0,0,.26); border:1px solid #4a3c2a; border-radius:9px; }
+.offline-cell.wide{ grid-column:1 / -1; }
+.offline-k{ font-size:10.5px; color:#a89678; }
+.offline-v{ font-family:Galmuri11, sans-serif; font-size:13px; font-weight:400; color:#f4e4bc; line-height:1.35; word-break:keep-all; overflow-wrap:anywhere; }
+.offline-sub{ padding:8px 9px; background:rgba(0,0,0,.2); border:1px solid #3f3322; border-radius:9px; }
+.offline-sec{ font-family:Galmuri11, sans-serif; font-size:11.5px; color:#e0b86a; margin-bottom:4px; }
+.offline-line{ font-size:11.5px; color:#c9b590; line-height:1.55; }
+.offline-chips{ display:flex; flex-wrap:wrap; gap:5px; }
+.offline-chip{ font-family:Galmuri11, sans-serif; font-size:11px; padding:2px 7px; border:1px solid #5a4a32; border-radius:999px; background:rgba(0,0,0,.25); }
+.offline-notable{ display:flex; flex-direction:column; gap:2px; margin-top:5px; }
+.offline-item{ font-family:Galmuri11, sans-serif; font-size:11.5px; line-height:1.45; }
+.offline-foot{ font-size:11px; color:#8f826c; line-height:1.45; text-align:center; }
+.offline-actions{ margin-top:2px; position:sticky; bottom:-2px; padding:8px 0 2px; background:linear-gradient(180deg, rgba(26,21,16,0), #1a1510 38%); z-index:2; }
+.offline-actions .btn{ min-height:46px; font-size:13.5px; }
 
 /* 지역 이동 모달 */
 .region-btn{ grid-column:1/-1; height:36px; border-color:#8a9a7a; color:#e4edcf; background:linear-gradient(180deg, #35402f, #1c2218); }

@@ -188,7 +188,7 @@ function sfx(name) {
     case 'warhorn': tone({ f: 220, f2: 440, dur: 0.5, type: 'sawtooth', vol: 0.18 }); tone({ f: 330, f2: 660, dur: 0.5, type: 'triangle', vol: 0.14, delay: 0.05 }); break;
   }
 }
-function vib(pattern) { try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern); } catch (e) { } }
+function vib(pattern) { try { if (navigator && typeof navigator.vibrate === 'function' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(pattern); } catch (e) { } }
 
 /* ---------- 저장 / 로드 (항목별 분리 키, 로드 시 기존 값 덮어쓰지 않음) ---------- */
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -204,6 +204,7 @@ function saveAll() {
   lsSet(KEYS.satiety, Math.round(S.satiety * 10) / 10); lsSet(KEYS.alignment, S.alignment);
   lsSet(KEYS.bossKills, S.bossKills); lsSet(KEYS.bestZone, S.bestZone);
   lsSet(KEYS.sound, S.sound ? '1' : '0'); lsSet(KEYS.kills, S.kills || 0);
+  if (typeof saveAutoState === 'function') { try { saveAutoState(false); } catch (e) { } }
 }
 function numOr(v, d) { const n = parseFloat(v); return isFinite(n) ? n : d; }
 function jsonOr(raw, d) { if (raw == null || raw === '') return d; try { const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { return d; } }
@@ -866,6 +867,7 @@ function setAuto(on, opts) {
     sfx('ui');
   }
   if (typeof uiUpdateAutoButton === 'function') uiUpdateAutoButton(true);
+  if (typeof saveAutoState === 'function') { try { saveAutoState(true); } catch (e) { } }
 }
 function toggleAuto() {
   if (!running || P.dead) return;
@@ -964,6 +966,203 @@ function updateAuto(dt) {
     if (P.moveDest || P.path) { P.moveDest = null; P.path = null; }
     P.aimX = dx / dist; P.aimY = dy / dist;
   }
+}
+
+/* ---------- 오프라인 자동 사냥 정산 ---------- */
+/* AUTO ON + 사냥터(마을 제외) 상태에서 마지막 활동 시각을 저장해 두고, 앱을 다시 열었을 때
+   30초 이상 지났으면 최대 24시간까지 자동 사냥 결과를 정산한다. (30초 미만·시계 역행은 무시) */
+const OFFLINE_MIN_SEC = 30;
+const OFFLINE_MAX_SEC = 24 * 3600;
+function saveAutoState(forceTs) {
+  if (!S.cls || typeof AUTO === 'undefined') return;
+  const inHunt = !!(typeof zone !== 'undefined' && zone && !zone.safe && zone.id && zone.id !== 'town');
+  const active = !!(AUTO.on && running && !P.dead && inHunt);
+  lsSet(KEYS.autoOn, AUTO.on ? '1' : '0');
+  lsSet(KEYS.offlineZone, active ? zone.id : '');
+  if (active) {
+    const hidden = (typeof document !== 'undefined' && document.visibilityState === 'hidden');
+    if (forceTs || !hidden) lsSet(KEYS.offlineTs, Date.now());
+  }
+}
+function offlineReadPending() {
+  return {
+    autoOn: lsGet(KEYS.autoOn) === '1',
+    zoneId: lsGet(KEYS.offlineZone) || '',
+    ts: numOr(lsGet(KEYS.offlineTs), 0)
+  };
+}
+function offlineFormatDuration(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  if (h > 0) return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
+  if (m > 0) return (m < 10 && s > 0) ? `${m}분 ${s}초` : `${m}분`;
+  return `${s}초`;
+}
+function offlineZoneProfile(zid) {
+  const z = ZONES[zid];
+  if (!z || !Array.isArray(z.spawns)) return null;
+  const byType = {}; let total = 0;
+  for (const s of z.spawns) {
+    const d = MONSTERS[s.type];
+    if (!d || d.boss || d.dummy) continue;
+    if (!byType[s.type]) byType[s.type] = { type: s.type, d, n: 0 };
+    byType[s.type].n++; total++;
+  }
+  if (!total) return null;
+  const list = []; let avgExp = 0, avgHp = 0, gmin = 0, gmax = 0;
+  for (const k in byType) {
+    const t = byType[k], d = t.d, w = t.n / total;
+    const dl = d.lvMax ? (d.lvMax - d.lv) / 2 : 0;
+    t.w = w; t.avgExp = d.exp * (1 + 0.15 * dl); t.avgHp = d.hp * (1 + 0.22 * dl);
+    avgExp += t.avgExp * w; avgHp += t.avgHp * w;
+    gmin += d.gold[0] * w; gmax += d.gold[1] * w;
+    list.push(t);
+  }
+  return { id: zid, name: z.name, list, total, avgExp, avgHp, avgGold: (gmin + gmax) / 2 };
+}
+function offlineKillsPerSec(prof) {
+  if (!prof || !(prof.avgHp > 0)) return 0;
+  const atk = Math.max(1, ST.atk || 1);
+  const clsRate = S.cls === 'mage' ? 1.12 : S.cls === 'elf' ? 1.05 : 1.0;
+  const crit = Math.min(0.75, ST.crit || 0);
+  const critMult = ST.critMult || 1.75;
+  // 평타(연타·치명타) + 직업 스킬을 합친 추정 초당 피해량
+  const dps = atk * 2.5 * clsRate * (1 + crit * (critMult - 1));
+  // 이동·탐색·리스폰 대기 시간을 더해 처치 1마리당 시간 산정 (최소 1.6초)
+  const secPerKill = Math.max(1.6, prof.avgHp / dps + 1.35);
+  return 1 / secPerKill;
+}
+function offlineSimulate(kills, prof, acc) {
+  const zid = prof.id, R = Math.random;
+  const chaMul = 1 + ((S.stats && S.stats.CHA) || 10) * 0.004;
+  const pickType = () => { let r = R(); for (const t of prof.list) { if (r < t.w) return t; r -= t.w; } return prof.list[0]; };
+  const addPotion = (k) => { acc.potions[k] = (acc.potions[k] || 0) + 1; };
+  const addScroll = (k) => { acc.scrolls[k] = (acc.scrolls[k] || 0) + 1; };
+  const addEquip = (item) => {
+    if (!item || !ITEM_BASE[item.base]) return;
+    S.inventory.push(item);
+    const b = ITEM_BASE[item.base], rar = RARITY[b.rar] || RARITY.normal;
+    acc.equipCounts[b.rar] = (acc.equipCounts[b.rar] || 0) + 1;
+    acc.totalEquip++;
+    if (b.rar === 'epic' || b.rar === 'legendary' || b.rar === 'mythic') {
+      acc.notable.push({ base: item.base, name: b.name, rar: b.rar, color: rar.color });
+    }
+  };
+  for (let i = 0; i < kills; i++) {
+    const t = pickType(), d = t.d;
+    const dl = d.lvMax ? R() * (d.lvMax - d.lv) : 0;
+    acc.exp += Math.round(d.exp * (1 + 0.15 * dl));
+    acc.gold += Math.round((d.gold[0] + Math.floor(R() * (d.gold[1] - d.gold[0] + 1))) * chaMul);
+    // 일반 몬스터 드롭 확률 — spawnDrops()의 비보스 분기와 동일
+    if (R() < 0.10) addPotion('red');
+    if (R() < 0.04) addPotion('orange');
+    if (R() < 0.06) addPotion('blue');
+    if (R() < 0.03) addPotion('haste');
+    if (R() < 0.02) addPotion('move_haste');
+    if (R() < 0.02) addPotion('atk_haste');
+    if (R() < 0.11) addPotion('meat');
+    if (R() < 0.05) addScroll('weapon');
+    if (R() < 0.05) addScroll('armor');
+    if (R() < 0.03) addScroll('teleport');
+    if (R() < 0.03) addScroll('return');
+    if (R() < 0.012) addScroll('transform');
+    if (R() < 0.10) addEquip(rollEquip(null, null));
+    if (zid === 'meadow' && R() < 0.05) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'normal'));
+    else if (zid === 'dungeon1' && R() < 0.07) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'advanced'));
+    else if (zid === 'dungeon2' && R() < 0.09) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor']), R() < 0.25 ? 'rare' : 'advanced'));
+    else if (zid === 'wasteland' && R() < 0.09) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.15 ? 'rare' : 'advanced'));
+    else if (zid === 'frostfield') {
+      if (R() < 0.12) addPotion('blue');
+      if (R() < 0.05) addPotion('haste');
+      if (R() < 0.05) addPotion(R() < 0.5 ? 'move_haste' : 'atk_haste');
+      if (R() < 0.10) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced'));
+    } else if (zid === 'lavacave' && R() < 0.10) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced'));
+    else if (zid === 'abyss' && R() < 0.12) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.55 ? 'rare' : 'advanced'));
+    const hiRar = rollHighRarity(zid);
+    if (hiRar) addEquip(rollEquip(null, hiRar));
+  }
+}
+function offlineSettle(pend) {
+  if (!pend || !pend.autoOn) return null;
+  const zid = pend.zoneId;
+  if (!zid || zid === 'town' || !ZONES[zid] || ZONES[zid].safe) return null;
+  const now = Date.now();
+  const rawElapsed = (now - (pend.ts || 0)) / 1000;
+  if (!(rawElapsed > 0)) { lsSet(KEYS.offlineTs, now); return null; } // 시계 역행·조작 방어
+  if (rawElapsed < OFFLINE_MIN_SEC) { lsSet(KEYS.offlineTs, now); return null; }
+  const capped = rawElapsed > OFFLINE_MAX_SEC;
+  const elapsed = Math.min(rawElapsed, OFFLINE_MAX_SEC);
+  const prof = offlineZoneProfile(zid);
+  if (!prof) { lsSet(KEYS.offlineTs, now); return null; }
+  const rate = offlineKillsPerSec(prof);
+  const kills = Math.floor(elapsed * rate);
+  if (kills < 1) { lsSet(KEYS.offlineTs, now); return null; }
+  const lvFrom = S.level;
+  const acc = {
+    zoneId: zid, zoneName: prof.name, elapsedSec: Math.round(elapsed), rawElapsedSec: Math.round(rawElapsed), capped,
+    kills, exp: 0, gold: 0, lvFrom, lvTo: lvFrom, statPoints: 0,
+    potions: { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 },
+    scrolls: { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 },
+    equipCounts: { normal: 0, advanced: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    notable: [], totalEquip: 0
+  };
+  offlineSimulate(kills, prof, acc);
+  // 보상 반영
+  S.kills = (S.kills || 0) + kills;
+  S.gold += acc.gold;
+  S.alignment = Math.min(30000, (S.alignment || 0) + kills);
+  for (const k in acc.potions) if (acc.potions[k]) S.potions[k] = (S.potions[k] || 0) + acc.potions[k];
+  for (const k in acc.scrolls) if (acc.scrolls[k]) S.scrolls[k] = (S.scrolls[k] || 0) + acc.scrolls[k];
+  S.exp += acc.exp;
+  let lvUps = 0;
+  while (S.exp >= expNeed(S.level) && S.level < 60) { S.exp -= expNeed(S.level); S.level++; S.statPoints++; lvUps++; }
+  acc.lvTo = S.level; acc.statPoints = lvUps;
+  recalc(); P.hp = ST.maxHp; P.mp = ST.maxMp;
+  // 같은 시간을 두 번 수령하지 못하도록 즉시 타임스탬프 갱신
+  lsSet(KEYS.offlineTs, Date.now());
+  acc.durationText = offlineFormatDuration(elapsed);
+  return acc;
+}
+function offlineOnBoot(pend) {
+  offlineBindEvents();
+  let res = null;
+  if (pend && pend.autoOn) res = offlineSettle(pend);
+  // 자동 사냥 ON 상태 복원 (쓰러지지 않았을 때)
+  if (pend && pend.autoOn && !P.dead && !AUTO.on) {
+    try { setAuto(true, { restored: true }); } catch (e) { }
+  }
+  if (res) {
+    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치${res.lvTo > res.lvFrom ? ` (Lv.${res.lvFrom} → Lv.${res.lvTo})` : ''} · +${res.gold} 골드 · 장비 ${res.totalEquip}개`, '#ffd27a');
+    if (typeof uiShowOfflineSettle === 'function') uiShowOfflineSettle(res);
+  }
+  try { saveAll(); } catch (e) { }
+  return res;
+}
+function offlineResumeFromBackground() {
+  if (!running || !S.cls || P.dead || !AUTO.on) return null;
+  const zid = lsGet(KEYS.offlineZone) || '';
+  if (!zid || zid === 'town' || !ZONES[zid]) { saveAutoState(true); return null; }
+  const ts = numOr(lsGet(KEYS.offlineTs), 0);
+  const res = offlineSettle({ autoOn: true, zoneId: zid, ts });
+  if (res) {
+    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치 · +${res.gold} 골드 · 장비 ${res.totalEquip}개`, '#ffd27a');
+    try { saveAll(); } catch (e) { }
+    if (typeof uiShowOfflineSettle === 'function') uiShowOfflineSettle(res);
+  } else saveAutoState(true);
+  return res;
+}
+let offlineEventsBound = false;
+function offlineBindEvents() {
+  if (offlineEventsBound) return;
+  offlineEventsBound = true;
+  const flush = () => { try { saveAutoState(true); } catch (e) { } };
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('beforeunload', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { flush(); return; }
+    try { offlineResumeFromBackground(); } catch (e) { }
+  });
+  setInterval(() => { if (running && S.cls) { try { saveAutoState(false); } catch (e) { } } }, 15000);
 }
 
 /* ---------- 아이템 사용 ---------- */
@@ -1450,13 +1649,20 @@ function doEnhance(item) {
 }
 
 /* ---------- 대량 판매 (미장착 장비 일괄) ---------- */
-/* 장착 중인 8개 슬롯 장비는 어떤 모드에서도 판매 대상에서 제외된다.
-   normal / normal_advanced 모드: 강화(+1 이상) 장비를 보호한다. all 모드: 희귀·강화 포함 미장착 전체(확인 모달에서 안내) */
+/* 장착 중인 8개 슬롯 장비는 어떤 모드에서도 판매 대상에서 제외된다. 신화(mythic) 장비는 all 모드에서만 포함된다.
+   normal / normal_advanced 모드: 강화(+1 이상) 장비를 보호한다.
+   rare_down / epic_down / legendary_down(희귀·영웅·전설 이하) 모드: 미장착 장비 중 해당 등급 이하를 강화 여부와 관계없이 포함한다(확인 모달에서 강화 개수·보호 등급 안내).
+   all 모드: 희귀·강화 포함 미장착 전체(확인 모달에서 안내) */
 const BULK_SELL_MODES = {
-  normal: { label: '일반 전부 팔기', rars: ['normal'], keepEnhanced: true },
-  normal_advanced: { label: '일반+고급 팔기', rars: ['normal', 'advanced'], keepEnhanced: true },
+  normal: { label: '일반(+0) 팔기', rars: ['normal'], keepEnhanced: true },
+  normal_advanced: { label: '일반+고급(+0) 팔기', rars: ['normal', 'advanced'], keepEnhanced: true },
+  rare_down: { label: '희귀 이하 팔기', rars: ['normal', 'advanced', 'rare'], keepEnhanced: false },
+  epic_down: { label: '영웅 이하 팔기', rars: ['normal', 'advanced', 'rare', 'epic'], keepEnhanced: false },
+  legendary_down: { label: '전설 이하 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary'], keepEnhanced: false },
   all: { label: '미장착 전체 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'], keepEnhanced: false }
 };
+const BULK_SELL_ORDER = ['normal', 'normal_advanced', 'rare_down', 'epic_down', 'legendary_down', 'all'];
+const BULK_SELL_RAR_KEYS = ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'];
 function bulkSellCandidates(mode) {
   const m = BULK_SELL_MODES[mode];
   if (!m || !S.inventory) return [];
