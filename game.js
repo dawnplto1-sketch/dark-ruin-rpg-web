@@ -15,7 +15,7 @@ const S = {
   cls: null, level: 1, exp: 0, gold: 0, hp: 1, mp: 1, map: 'town',
   potions: { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 },
   scrolls: { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 },
-  weapon: null, armor: null, inventory: [],
+  weapon: null, armor: null, shirt: null, gloves: null, cloak: null, ring1: null, ring2: null, amulet: null, inventory: [],
   stats: null, statPoints: 0, satiety: 100, alignment: 0,
   bossKills: 0, bestZone: 0, sound: true, kills: 0
 };
@@ -154,8 +154,7 @@ function saveAll() {
   lsSet(KEYS.cls, S.cls); lsSet(KEYS.level, S.level); lsSet(KEYS.exp, S.exp); lsSet(KEYS.gold, S.gold);
   lsSet(KEYS.hp, Math.round(P.hp)); lsSet(KEYS.mp, Math.round(P.mp)); lsSet(KEYS.map, S.map || 'town');
   lsSet(KEYS.potions, JSON.stringify(S.potions)); lsSet(KEYS.scrolls, JSON.stringify(S.scrolls));
-  lsSet(KEYS.weapon, S.weapon ? JSON.stringify(S.weapon) : '');
-  lsSet(KEYS.armor, S.armor ? JSON.stringify(S.armor) : '');
+  for (const sl of EQUIP_SLOTS) lsSet(KEYS[sl.key], S[sl.key] ? JSON.stringify(S[sl.key]) : '');
   lsSet(KEYS.inventory, JSON.stringify(S.inventory));
   lsSet(KEYS.stats, JSON.stringify(S.stats)); lsSet(KEYS.statPoints, S.statPoints);
   lsSet(KEYS.satiety, Math.round(S.satiety * 10) / 10); lsSet(KEYS.alignment, S.alignment);
@@ -189,12 +188,18 @@ function loadAll() {
   S.bestZone = Math.max(0, Math.round(numOr(lsGet(KEYS.bestZone), 0)));
   const snd = lsGet(KEYS.sound); S.sound = snd == null ? true : snd === '1';
   S.kills = Math.max(0, Math.round(numOr(lsGet(KEYS.kills), 0)));
-  S.weapon = jsonOr(lsGet(KEYS.weapon), null);
-  if (S.weapon && !ITEM_BASE[S.weapon.base]) S.weapon = null;
-  S.armor = jsonOr(lsGet(KEYS.armor), null);
-  if (S.armor && !ITEM_BASE[S.armor.base]) S.armor = null;
+  // 장비 슬롯 로드: 기존 저장값에 새 슬롯(티·장갑·망토·반지1/2·목걸이) 키가 없으면 null로 안전하게 마이그레이션
+  for (const sl of EQUIP_SLOTS) {
+    const it = jsonOr(lsGet(KEYS[sl.key]), null);
+    S[sl.key] = (it && ITEM_BASE[it.base] && sl.kinds.indexOf(ITEM_BASE[it.base].kind) >= 0) ? it : null;
+  }
   const inv = jsonOr(lsGet(KEYS.inventory), []);
   S.inventory = Array.isArray(inv) ? inv.filter(it => it && ITEM_BASE[it.base]) : [];
+  // 새 아이템 uid가 기존 저장 아이템과 겹치지 않도록 최대 uid 다음부터 채번
+  let maxUid = uidSeq - 1;
+  for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid > maxUid) maxUid = S[sl.key].uid;
+  for (const it of S.inventory) if (it.uid > maxUid) maxUid = it.uid;
+  uidSeq = maxUid + 1;
   P.cls = cls;
   recalc();
   P.hp = clamp(numOr(lsGet(KEYS.hp), ST.maxHp), 1, ST.maxHp);
@@ -203,34 +208,50 @@ function loadAll() {
 }
 
 /* ---------- 능력치 계산 ---------- */
+/* 장착 중인 모든 장비의 능력치 보너스 합산 (강화 +0..+9 포함) */
+function equipBonuses() {
+  const b = { def: 0, hp: 0, mp: 0, atk: 0, crit: 0, mr: 0, str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+  for (const sl of EQUIP_SLOTS) {
+    const it = S[sl.key]; if (!it) continue;
+    const base = ITEM_BASE[it.base]; if (!base || base.kind === 'weapon') continue;
+    for (const k of EQUIP_STAT_FIELDS) if (base[k]) b[k] += base[k];
+    const eb = enhBonus(base.kind, it.enh || 0);
+    b.def += eb.def || 0; b.hp += eb.hp || 0;
+  }
+  return b;
+}
 function recalc() {
   if (!S.cls) return;
   const c = CLASSES[S.cls], lv = S.level, st = S.stats || c.stats;
   const wb = S.weapon ? ITEM_BASE[S.weapon.base] : null;
-  const ab = S.armor ? ITEM_BASE[S.armor.base] : null;
   const wEnh = S.weapon ? enhBonus('weapon', S.weapon.enh) : { atk: 0 };
-  const aEnh = S.armor ? enhBonus('armor', S.armor.enh) : { def: 0, hp: 0 };
   const wAtk = wb ? wb.atk + wEnh.atk : 0;
   const wMp = wb && wb.mp ? wb.mp : 0;
   const wCrit = wb && wb.crit ? wb.crit : 0;
-  const aDef = ab ? ab.def + aEnh.def : 0;
-  const aHp = ab ? ab.hp + aEnh.hp : 0;
+  const eb = equipBonuses();
+  // 장비의 능력치 보너스(STR/DEX/CON/INT/WIS/CHA)를 반영한 실효 능력치
+  const est = {
+    STR: st.STR + eb.str, DEX: st.DEX + eb.dex, CON: st.CON + eb.con,
+    INT: st.INT + eb.int, WIS: st.WIS + eb.wis, CHA: st.CHA + eb.cha
+  };
   const d = {};
-  d.maxHp = Math.round(50 + st.CON * 6 + c.hpG * (lv - 1) + aHp);
-  d.maxMp = Math.round(20 + (st.INT + st.WIS) * 3 + c.mpG * (lv - 1) + wMp);
-  let atkRaw = 4 + c.atkG * (lv - 1) + wAtk;
-  if (S.cls === 'knight') atkRaw += st.STR * 0.6 + st.DEX * 0.15;
-  else if (S.cls === 'elf') atkRaw += st.DEX * 0.6 + st.STR * 0.15;
-  else atkRaw += st.INT * 0.65 + st.WIS * 0.15;
+  d.maxHp = Math.round(50 + est.CON * 6 + c.hpG * (lv - 1) + eb.hp);
+  d.maxMp = Math.round(20 + (est.INT + est.WIS) * 3 + c.mpG * (lv - 1) + wMp + eb.mp);
+  let atkRaw = 4 + c.atkG * (lv - 1) + wAtk + eb.atk;
+  if (S.cls === 'knight') atkRaw += est.STR * 0.6 + est.DEX * 0.15;
+  else if (S.cls === 'elf') atkRaw += est.DEX * 0.6 + est.STR * 0.15;
+  else atkRaw += est.INT * 0.65 + est.WIS * 0.15;
   d.atk = Math.round(atkRaw * 10) / 10;
-  d.def = st.CON * 0.35 + lv * 0.4 + aDef;
+  d.def = est.CON * 0.35 + lv * 0.4 + eb.def;
   d.ac = 10 - Math.round(d.def);
-  d.crit = Math.min(0.5, 0.08 + st.DEX * 0.006 + wCrit);
+  d.crit = Math.min(0.5, 0.08 + est.DEX * 0.006 + wCrit + eb.crit);
+  d.mr = Math.min(60, eb.mr || 0);
   d.spd = c.spd;
-  d.mpRegen = 1.5 + st.WIS * 0.25;
-  d.hpRegen = 1.0 + st.CON * 0.08;
+  d.mpRegen = 1.5 + est.WIS * 0.25;
+  d.hpRegen = 1.0 + est.CON * 0.08;
   d.critMult = 1.75;
   d.weaponEnh = S.weapon ? S.weapon.enh : 0;
+  d.equipDef = eb.def;
   d.potionCd = c.potionCd;
   ST = d;
   if (P) { P.maxHp = ST.maxHp; P.maxMp = ST.maxMp; }
@@ -836,20 +857,34 @@ function randomWarp() {
 }
 
 /* ---------- 전리품 ---------- */
+function randomPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function pickBaseByRar(kind, rar) {
+  const all = basesOfKind(kind);
+  let list = all.filter(b => b.rar === rar);
+  if (!list.length && rar === 'rare') list = all.filter(b => b.rar === 'advanced');
+  if (!list.length && rar === 'normal') list = all.filter(b => b.rar === 'advanced');
+  if (!list.length) list = all;
+  return randomPick(list);
+}
 function rollEquip(kindPref, rarPref) {
   let rar = rarPref;
   if (!rar) { const r = Math.random(); rar = r < 0.06 ? 'rare' : r < 0.34 ? 'advanced' : 'normal'; }
-  const kind = kindPref || (Math.random() < 0.45 ? 'weapon' : 'armor');
+  let kind = kindPref;
+  if (!kind) {
+    const r = Math.random();
+    kind = r < 0.22 ? 'weapon' : r < 0.44 ? 'armor' : r < 0.55 ? 'shirt' : r < 0.66 ? 'gloves' : r < 0.77 ? 'cloak' : r < 0.91 ? 'ring' : 'amulet';
+  }
   if (kind === 'weapon') {
     let cls = S.cls;
     if (Math.random() < 0.22) { const others = ['knight', 'elf', 'mage'].filter(c => c !== S.cls); cls = others[Math.floor(Math.random() * others.length)]; }
-    const list = WEAPON_BASES[cls].filter(b => b.rar === rar);
-    const b = list[Math.floor(Math.random() * list.length)] || WEAPON_BASES[cls][0];
+    const wpool = WEAPON_BASES[cls] || WEAPON_BASES.knight;
+    let list = wpool.filter(b => b.rar === rar);
+    if (!list.length) list = wpool;
+    const b = list[Math.floor(Math.random() * list.length)] || wpool[0];
     return { uid: uidSeq++, kind: 'weapon', base: b.id, cls, enh: 0 };
   }
-  const list = ARMOR_BASES.filter(b => b.rar === rar);
-  const b = list[Math.floor(Math.random() * list.length)] || ARMOR_BASES[0];
-  return { uid: uidSeq++, kind: 'armor', base: b.id, cls: 'any', enh: 0 };
+  const b = pickBaseByRar(kind, rar);
+  return { uid: uidSeq++, kind: b.kind, base: b.id, cls: 'any', enh: 0 };
 }
 function spawnDrops(m) {
   if (m.dummy) return;
@@ -862,6 +897,9 @@ function spawnDrops(m) {
     drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'meat' });
     drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
     drops.push({ kind: 'equip', item: rollEquip(null, 'rare') });
+    // 보스 추가 드롭: 고급 장신구·방어구 확정 2종 (드롭 풀에 없는 희귀 등급은 고급으로 대체)
+    drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'amulet', 'cloak', 'gloves', 'shirt', 'armor']), 'rare') });
+    drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
   } else {
     const g0 = d.gold[0], g1 = d.gold[1];
     const total = Math.round((g0 + Math.floor(Math.random() * (g1 - g0 + 1))) * (1 + (S.stats.CHA || 10) * 0.004));
@@ -888,6 +926,11 @@ function spawnDrops(m) {
     if (R() < 0.03) drops.push({ kind: 'scroll', key: 'return' });
     if (R() < 0.012) drops.push({ kind: 'scroll', key: 'transform' });
     if (R() < 0.10) drops.push({ kind: 'equip', item: rollEquip(null, null) });
+    // 지역별 장신구·방어구 추가 드롭 (초원: 기본 / 던전1: 중급 / 던전2: 중급·희귀)
+    const zid = zone ? zone.id : '';
+    if (zid === 'meadow' && R() < 0.05) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'normal') });
+    else if (zid === 'dungeon1' && R() < 0.07) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'advanced') });
+    else if (zid === 'dungeon2' && R() < 0.09) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor']), R() < 0.25 ? 'rare' : 'advanced') });
   }
   // 모든 드롭은 잠깐(약 0.35~0.5초) 바닥에 튕긴 뒤 플레이어 쪽으로 자동으로 빨려 들어온다.
   for (let di = 0; di < drops.length; di++) {
@@ -972,7 +1015,9 @@ function pushPlayer(ang, force) { P.pushX += Math.cos(ang) * force; P.pushY += M
 function damagePlayer(amount, src) {
   if (P.dead || P.iframe > 0) return false;
   const def = ST.def || 0;
-  const dmg = Math.max(1, Math.round(amount * (1 - def / (def + 70)) * (0.92 + Math.random() * 0.16)));
+  const mr = ST.mr || 0;
+  const isMagic = src === 'nova' || src === 'ghost' || src === 'earrow' || src === 'dorb';
+  const dmg = Math.max(1, Math.round(amount * (1 - def / (def + 70)) * (1 - (isMagic ? mr : 0) / 100) * (0.92 + Math.random() * 0.16)));
   P.hp -= dmg; P.lastCombatT = gTime; hurtVig = 0.8; shake = Math.max(shake, 5.5); P.hurtFlash = 0.22;
   hitstop = Math.max(hitstop, 0.035);
   addFloat(P.fx, P.fy, 1.4, '-' + dmg, '#ff6a55', 16, false);
@@ -997,32 +1042,44 @@ function reviveInTown() {
 }
 
 /* ---------- 아이템/장비 동작 (UI에서 호출) ---------- */
-function equipItem(item) {
+function equipItem(item, slotPref) {
   if (!item) return false;
   const b = ITEM_BASE[item.base];
+  if (!b) return false;
   if (b.kind === 'weapon' && item.cls && item.cls !== S.cls) { addLog('이 무기는 다른 직업만 사용할 수 있습니다.', '#d8a080'); sfx('deny'); return false; }
   const idx = S.inventory.indexOf(item);
   if (idx < 0) return false;
-  const cur = b.kind === 'weapon' ? S.weapon : S.armor;
+  let slot;
+  if (b.kind === 'ring') {
+    slot = (slotPref === 'ring1' || slotPref === 'ring2') ? slotPref : (!S.ring1 ? 'ring1' : !S.ring2 ? 'ring2' : 'ring1');
+  } else slot = KIND_SLOT[b.kind];
+  if (!slot) return false;
+  const cur = S[slot];
   if (cur) S.inventory.push(cur);
   S.inventory.splice(S.inventory.indexOf(item), 1);
-  if (b.kind === 'weapon') S.weapon = item; else S.armor = item;
+  S[slot] = item;
   recalc(); clampVitals();
   addLog(`${itemName(item)}${josa(itemName(item), '을', '를')} 장착했습니다.`, RARITY[b.rar].color);
   sfx('item'); vib(10); saveAll();
   if (typeof onlineSyncProfile === 'function') { try { onlineSyncProfile(); } catch (e) { } }
   return true;
 }
-function unequipItem(kind) {
-  const item = kind === 'weapon' ? S.weapon : S.armor;
+function unequipItem(slot) {
+  if (!EQUIP_SLOTS.some(s => s.key === slot)) slot = KIND_SLOT[slot] || null;
+  if (!slot) return false;
+  const item = S[slot];
   if (!item) return false;
   const b = ITEM_BASE[item.base];
   S.inventory.push(item);
-  if (kind === 'weapon') S.weapon = null; else S.armor = null;
+  S[slot] = null;
   recalc(); clampVitals();
   addLog(`${itemName(item)}${josa(itemName(item), '을', '를')} 해제했습니다.`, RARITY[b.rar].color);
   sfx('ui'); saveAll();
   return true;
+}
+function equippedSlotOf(item) {
+  for (const sl of EQUIP_SLOTS) if (S[sl.key] === item) return sl.key;
+  return null;
 }
 function discardItem(item) {
   const idx = S.inventory.indexOf(item);
@@ -1043,6 +1100,16 @@ function sellItem(item) {
 }
 function buyItem(kind, key, price) {
   if (S.gold < price) { addLog('골드가 부족합니다.', '#d8a080'); sfx('deny'); return false; }
+  if (kind === 'equip') {
+    const b = ITEM_BASE[key];
+    if (!b) return false;
+    S.gold -= price;
+    const item = { uid: uidSeq++, kind: b.kind, base: b.id, cls: b.kind === 'weapon' ? S.cls : 'any', enh: 0 };
+    S.inventory.push(item);
+    addLog(`${b.name}${josa(b.name, '을', '를')} 구매했습니다. (-${price} 골드)` , '#d8ccb0');
+    sfx('coin'); saveAll();
+    return true;
+  }
   S.gold -= price;
   if (kind === 'potion') S.potions[key] = (S.potions[key] || 0) + 1; else S.scrolls[key] = (S.scrolls[key] || 0) + 1;
   const nm = kind === 'potion' ? CONSUMABLES[key].name : SCROLLS[key].name;
@@ -1052,8 +1119,7 @@ function buyItem(kind, key, price) {
 }
 function maxEnhOfEquipped() {
   let m = 0;
-  if (S.weapon) m = Math.max(m, S.weapon.enh);
-  if (S.armor) m = Math.max(m, S.armor.enh);
+  for (const sl of EQUIP_SLOTS) if (S[sl.key]) m = Math.max(m, S[sl.key].enh || 0);
   return m;
 }
 /* 대장장이 강화 실행: 결과 객체 반환. 실패 시 장비 증발 */
@@ -1062,7 +1128,7 @@ function doEnhance(item) {
   const target = item.enh + 1;
   const info = enhInfo(item.kind, target);
   if (!info) return { ok: false, reason: 'max' };
-  const scKey = item.kind === 'weapon' ? 'weapon' : 'armor';
+  const scKey = enhCat(item.kind);
   if ((S.scrolls[scKey] || 0) <= 0) return { ok: false, reason: 'no_scroll' };
   S.scrolls[scKey]--;
   const nm = itemName(item);
@@ -1071,13 +1137,13 @@ function doEnhance(item) {
   if (success) {
     item.enh = target;
     recalc(); clampVitals();
-    if (target >= 7) addLog(`무기에 푸른 빛이 감돕니다! (+${target} ${ITEM_BASE[item.base].name})`, '#8fb8ff');
+    if (target >= 7) addLog(`${enhCat(item.kind) === 'weapon' ? '무기에' : '장비에'} 푸른 빛이 감돕니다! (+${target} ${ITEM_BASE[item.base].name})`, '#8fb8ff');
     addLog(`강화에 성공했습니다! (+${target} ${ITEM_BASE[item.base].name})`, '#8fb8ff');
     if (typeof onlineSystem === 'function' && target >= 6) { try { onlineSystem('enh_success', { item: ITEM_BASE[item.base].name, enh: target }); } catch (e) { } }
   } else {
     destroyed = true;
-    if (S.weapon === item) S.weapon = null;
-    else if (S.armor === item) S.armor = null;
+    const eqSlot = equippedSlotOf(item);
+    if (eqSlot) S[eqSlot] = null;
     else { const i = S.inventory.indexOf(item); if (i >= 0) S.inventory.splice(i, 1); }
     recalc(); clampVitals();
     addLog(`${nm} 강화에 실패하여 장비가 증발했습니다…`, '#ff8a7a');
@@ -1866,6 +1932,7 @@ function startNewGame(clsId) {
   S.inventory = [];
   S.weapon = { uid: uidSeq++, kind: 'weapon', base: c.starterWeapon, cls: clsId, enh: 0 };
   S.armor = { uid: uidSeq++, kind: 'armor', base: 'a1', cls: 'any', enh: 0 };
+  S.shirt = null; S.gloves = null; S.cloak = null; S.ring1 = null; S.ring2 = null; S.amulet = null;
   P.cls = clsId; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
   recalc();
   P.hp = ST.maxHp; P.mp = ST.maxMp;

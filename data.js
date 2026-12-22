@@ -9,6 +9,8 @@ const KEYS = {
   gold: 'dark_ruin_rpg_gold', hp: 'dark_ruin_rpg_hp', mp: 'dark_ruin_rpg_mp',
   map: 'dark_ruin_rpg_map', potions: 'dark_ruin_rpg_potions', scrolls: 'dark_ruin_rpg_scrolls',
   weapon: 'dark_ruin_rpg_weapon', armor: 'dark_ruin_rpg_armor', inventory: 'dark_ruin_rpg_inventory',
+  shirt: 'dark_ruin_rpg_shirt', gloves: 'dark_ruin_rpg_gloves', cloak: 'dark_ruin_rpg_cloak',
+  ring1: 'dark_ruin_rpg_ring1', ring2: 'dark_ruin_rpg_ring2', amulet: 'dark_ruin_rpg_amulet',
   stats: 'dark_ruin_rpg_stats', statPoints: 'dark_ruin_rpg_stat_points',
   satiety: 'dark_ruin_rpg_satiety', alignment: 'dark_ruin_rpg_alignment',
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
@@ -212,8 +214,62 @@ const ARMOR_BASES = [
   { id: 'a2', name: '사슬 갑옷', rar: 'advanced', def: 5, hp: 28, w: 16, cls: 'any' },
   { id: 'a3', name: '룬 강철 갑옷', rar: 'rare', def: 9, hp: 55, w: 22, cls: 'any' }
 ];
+/* ---------- 방어구·장신구 확장 (티셔츠 / 장갑 / 망토 / 반지 / 목걸이) ---------- */
+const SHIRT_BASES = [
+  { id: 't1', name: '낡은 면 티', rar: 'normal', def: 1, hp: 6, cls: 'any' },
+  { id: 't2', name: '단련된 가죽 티', rar: 'advanced', def: 2, hp: 16, con: 1, cls: 'any' },
+  { id: 't3', name: '성터 수호의 티', rar: 'rare', def: 4, hp: 32, mp: 10, con: 2, cls: 'any' }
+];
+const GLOVES_BASES = [
+  { id: 'g1', name: '가죽 장갑', rar: 'normal', def: 1, atk: 1, cls: 'any' },
+  { id: 'g2', name: '힘의 장갑', rar: 'advanced', def: 2, atk: 2, str: 2, cls: 'any' },
+  { id: 'g3', name: '명중의 장갑', rar: 'rare', def: 3, atk: 4, dex: 2, crit: 0.02, cls: 'any' }
+];
+const CLOAK_BASES = [
+  { id: 'c1', name: '낡은 망토', rar: 'normal', def: 1, hp: 5, mp: 5, cls: 'any' },
+  { id: 'c2', name: '보호의 망토', rar: 'advanced', def: 3, hp: 14, mp: 10, cls: 'any' },
+  { id: 'c3', name: '마법 저항 망토', rar: 'rare', def: 4, mr: 12, mp: 20, wis: 1, cls: 'any' }
+];
+const RING_BASES = [
+  { id: 'r1', name: '구리 반지', rar: 'normal', def: 1, hp: 8, cls: 'any' },
+  { id: 'r2', name: '변신의 반지', rar: 'advanced', def: 1, dex: 2, mp: 12, cls: 'any' },
+  { id: 'r3', name: '붉은 기사 반지', rar: 'rare', def: 2, str: 2, hp: 20, crit: 0.03, cls: 'any' }
+];
+const AMULET_BASES = [
+  { id: 'n1', name: '은 목걸이', rar: 'normal', def: 1, mp: 8, cls: 'any' },
+  { id: 'n2', name: '힘의 목걸이', rar: 'advanced', def: 1, str: 2, hp: 10, cls: 'any' },
+  { id: 'n3', name: '지혜의 목걸이', rar: 'advanced', def: 1, int: 2, mp: 25, cls: 'any' },
+  { id: 'n4', name: '민첩의 목걸이', rar: 'advanced', def: 1, dex: 2, crit: 0.02, cls: 'any' }
+];
+const EXTRA_BASE_GROUPS = [
+  ['shirt', SHIRT_BASES], ['gloves', GLOVES_BASES], ['cloak', CLOAK_BASES], ['ring', RING_BASES], ['amulet', AMULET_BASES]
+];
 for (const c in WEAPON_BASES) for (const b of WEAPON_BASES[c]) { b.kind = 'weapon'; ITEM_BASE[b.id] = b; }
 for (const b of ARMOR_BASES) { b.kind = 'armor'; ITEM_BASE[b.id] = b; }
+for (const [kind, list] of EXTRA_BASE_GROUPS) for (const b of list) { b.kind = kind; ITEM_BASE[b.id] = b; }
+
+/* ---------- 장비 슬롯 정의 ---------- */
+const EQUIP_SLOTS = [
+  { key: 'weapon', label: '무기', kinds: ['weapon'] },
+  { key: 'armor', label: '갑옷', kinds: ['armor'] },
+  { key: 'shirt', label: '티', kinds: ['shirt'] },
+  { key: 'gloves', label: '장갑', kinds: ['gloves'] },
+  { key: 'cloak', label: '망토', kinds: ['cloak'] },
+  { key: 'ring1', label: '반지 1', kinds: ['ring'] },
+  { key: 'ring2', label: '반지 2', kinds: ['ring'] },
+  { key: 'amulet', label: '목걸이', kinds: ['amulet'] }
+];
+const KIND_NAMES = { weapon: '무기', armor: '방어구', shirt: '티셔츠', gloves: '장갑', cloak: '망토', ring: '반지', amulet: '목걸이' };
+const KIND_GLYPHS = { weapon: '검', armor: '갑', shirt: '티', gloves: '장', cloak: '망', ring: '반', amulet: '목' };
+const KIND_SLOT = { weapon: 'weapon', armor: 'armor', shirt: 'shirt', gloves: 'gloves', cloak: 'cloak', amulet: 'amulet' };
+const EQUIP_STAT_FIELDS = ['def', 'hp', 'mp', 'atk', 'crit', 'mr', 'str', 'dex', 'con', 'int', 'wis', 'cha'];
+const STAT_LABEL = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+function basesOfKind(kind) {
+  if (kind === 'armor') return ARMOR_BASES;
+  for (const [k, list] of EXTRA_BASE_GROUPS) if (k === kind) return list;
+  if (WEAPON_BASES[kind]) return WEAPON_BASES[kind];
+  return WEAPON_BASES.knight || [];
+}
 
 const RARITY = {
   normal: { name: '일반', color: '#d8cdb8', sell: 25 },
@@ -227,15 +283,18 @@ const ENH_RATE = {
   weapon: { 7: 0.60, 8: 0.45, 9: 0.30 },
   armor: { 5: 0.65, 6: 0.50, 7: 0.40, 8: 0.30, 9: 0.20 }
 };
+/* 강화 구분: 무기는 무기 주문서(+6 안전), 방어구·티·장갑·망토·장신구는 방어구 주문서(+4 안전) */
+function enhCat(kind) { return kind === 'weapon' ? 'weapon' : 'armor'; }
 function enhInfo(kind, target) {
-  const safe = ENH_SAFE[kind];
+  const cat = enhCat(kind);
+  const safe = ENH_SAFE[cat];
   if (target <= safe) return { rate: 1, safe: true, destroy: false };
-  const r = ENH_RATE[kind][target];
+  const r = ENH_RATE[cat][target];
   if (r == null) return null;
   return { rate: r, safe: false, destroy: true };
 }
 function enhBonus(kind, enh) {
-  if (kind === 'weapon') return { atk: enh * 2 };
+  if (enhCat(kind) === 'weapon') return { atk: enh * 2 };
   return { def: enh * 1, hp: enh * 4 };
 }
 
@@ -260,6 +319,14 @@ const QUICK_SLOTS = [
   { key: 'red', kind: 'potion' }, { key: 'orange', kind: 'potion' }, { key: 'blue', kind: 'potion' }, { key: 'haste', kind: 'potion' },
   { key: 'transform', kind: 'scroll' }, { key: 'teleport', kind: 'scroll' }, { key: 'return', kind: 'scroll' }, { key: 'meat', kind: 'potion' },
   { key: 'move_haste', kind: 'potion' }, { key: 'atk_haste', kind: 'potion' }
+];
+/* 상점 장비 판매 목록 (기본·중급 방어구/장신구) */
+const SHOP_EQUIP = [
+  { base: 't1', price: 120 }, { base: 't2', price: 480 },
+  { base: 'g1', price: 140 }, { base: 'g2', price: 560 },
+  { base: 'c1', price: 150 }, { base: 'c2', price: 620 },
+  { base: 'r1', price: 180 }, { base: 'r2', price: 700 },
+  { base: 'n1', price: 200 }, { base: 'n2', price: 750 }, { base: 'n3', price: 750 }, { base: 'n4', price: 750 }
 ];
 const SHOP_ITEMS = [
   { kind: 'potion', key: 'red', price: 40 },

@@ -410,8 +410,17 @@ function openBag() {
 }
 function itemStatsLine(item) {
   const b = ITEM_BASE[item.base];
-  if (b.kind === 'weapon') return `공격력 +${b.atk + item.enh * 2}${b.mp ? ` · 최대 MP +${b.mp}` : ''}${b.crit ? ` · 치명타 +${Math.round(b.crit * 100)}%` : ''}`;
-  return `방어력 +${b.def + item.enh} · 최대 HP +${b.hp + item.enh * 4}`;
+  const enh = item.enh || 0;
+  if (b.kind === 'weapon') return `공격력 +${b.atk + enh * 2}${b.mp ? ` · 최대 MP +${b.mp}` : ''}${b.crit ? ` · 치명타 +${Math.round(b.crit * 100)}%` : ''}`;
+  const parts = [];
+  const def = (b.def || 0) + enh; if (def) parts.push(`방어력 +${def}`);
+  const hp = (b.hp || 0) + enh * 4; if (hp) parts.push(`최대 HP +${hp}`);
+  if (b.mp) parts.push(`최대 MP +${b.mp}`);
+  if (b.atk) parts.push(`공격력 +${b.atk}`);
+  for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) if (b[k]) parts.push(`${STAT_LABEL[k]} +${b[k]}`);
+  if (b.crit) parts.push(`치명타 +${Math.round(b.crit * 100)}%`);
+  if (b.mr) parts.push(`마법 저항 +${b.mr}%`);
+  return parts.join(' · ');
 }
 function buildBagBody(body) {
   // 상단 요약
@@ -421,25 +430,24 @@ function buildBagBody(body) {
   top.appendChild(gs);
   body.appendChild(top);
 
-  // 장착 슬롯
+  // 장착 슬롯 (무기·갑옷 + 티·장갑·망토·반지 1/2·목걸이)
   const eq = el('div', 'equip-box');
-  const mkSlot = (kind, label) => {
-    const it = kind === 'weapon' ? S.weapon : S.armor;
-    const slot = el('div', 'equip-slot');
+  const mkSlot = (slotKey, label) => {
+    const it = S[slotKey];
+    const slot = el('div', 'equip-slot' + (it ? '' : ' empty'));
     slot.appendChild(el('span', 'es-kind', label));
     if (it) {
       const nm = el('span', 'es-name', itemName(it)); nm.style.color = rarityColor(it); slot.appendChild(nm);
       slot.appendChild(el('span', 'es-stat', itemStatsLine(it)));
       if (bagSel && bagSel.equipped && bagSel.item.uid === it.uid) slot.classList.add('sel');
-      slot.addEventListener('click', () => { bagSel = { item: it, equipped: true }; bagDiscard = null; refreshModal(); sfx('ui'); });
+      slot.addEventListener('click', () => { bagSel = { item: it, equipped: true, slot: slotKey }; bagDiscard = null; refreshModal(); sfx('ui'); });
     } else {
       slot.appendChild(el('span', 'es-name', '없음')); slot.style.color = '#8a7c64';
       const mk = el('span', 'es-stat', '장착한 ' + label + '이 없습니다'); slot.appendChild(mk);
     }
     return slot;
   };
-  eq.appendChild(mkSlot('weapon', '무기'));
-  eq.appendChild(mkSlot('armor', '방어구'));
+  for (const sl of EQUIP_SLOTS) eq.appendChild(mkSlot(sl.key, sl.label));
   body.appendChild(eq);
 
   // 인벤토리
@@ -450,7 +458,7 @@ function buildBagBody(body) {
     const b = ITEM_BASE[it.base];
     const row = el('button', 'inv-item');
     if (bagSel && !bagSel.equipped && bagSel.item.uid === it.uid) row.classList.add('sel');
-    const ico = el('span', 'inv-ico ' + b.kind, b.kind === 'weapon' ? '검' : '갑');
+    const ico = el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑');
     row.appendChild(ico);
     const meta = el('span', 'inv-meta');
     const nm = el('span', 'inv-name', itemName(it)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
@@ -467,7 +475,7 @@ function buildBagBody(body) {
     const it = bagSel.item; const b = ITEM_BASE[it.base]; const rar = RARITY[b.rar];
     const box = el('div', 'detail-box');
     const nm = el('span', 'detail-name', itemName(it)); nm.style.color = rar.color; box.appendChild(nm);
-    box.appendChild(el('span', 'detail-rar', `${rar.name} · ${b.kind === 'weapon' ? '무기' : '방어구'}${b.kind === 'weapon' && it.cls && it.cls !== S.cls ? ' (다른 직업 전용)' : ''}`));
+    box.appendChild(el('span', 'detail-rar', `${rar.name} · ${KIND_NAMES[b.kind] || '방어구'}${b.kind === 'weapon' && it.cls && it.cls !== S.cls ? ' (다른 직업 전용)' : ''}`));
     const stats = el('div', 'detail-stats');
     stats.appendChild(el('div', null, itemStatsLine(it)));
     if (b.kind === 'weapon') {
@@ -483,27 +491,39 @@ function buildBagBody(body) {
       }
       if (it.enh >= 6) stats.appendChild(el('div', 'up', it.enh >= 7 ? `푸른 빛 오라 (+${it.enh})` : `은은한 푸른 기운 (+${it.enh})`));
     } else {
-      const cur = S.armor;
+      const cmpSlot = b.kind === 'ring' ? (!S.ring1 ? 'ring1' : !S.ring2 ? 'ring2' : 'ring1') : KIND_SLOT[b.kind];
+      const cur = cmpSlot ? S[cmpSlot] : null;
+      const cmpLabel = b.kind === 'ring' ? '반지' : (KIND_NAMES[b.kind] || '방어구');
       if (cur && cur.uid !== it.uid) {
-        const curVal = ITEM_BASE[cur.base].def + cur.enh, thisVal = b.def + it.enh;
+        const curVal = (ITEM_BASE[cur.base].def || 0) + (cur.enh || 0), thisVal = (b.def || 0) + (it.enh || 0);
         const diff = thisVal - curVal;
         const line = el('div');
-        line.appendChild(document.createTextNode('현재 장착 방어구 대비 방어력 '));
+        line.appendChild(document.createTextNode(`현재 장착 ${cmpLabel} 대비 방어력 `));
         line.appendChild(el('span', diff >= 0 ? 'up' : 'down', (diff >= 0 ? '▲ +' : '▼ ') + diff));
         stats.appendChild(line);
       }
+      if (it.enh >= 6) stats.appendChild(el('div', 'up', it.enh >= 7 ? `푸른 빛 오라 (+${it.enh})` : `은은한 푸른 기운 (+${it.enh})`));
     }
     stats.appendChild(el('div', null, `판매가 ${sellPrice(it)} 골드`));
     box.appendChild(stats);
     const actions = el('div', 'detail-actions');
     if (bagSel.equipped) {
-      const un = el('button', 'btn', '해제'); un.addEventListener('click', () => { unequipItem(b.kind); refreshModal(); });
+      const un = el('button', 'btn', '해제'); un.addEventListener('click', () => { unequipItem(bagSel.slot || KIND_SLOT[b.kind]); refreshModal(); });
       actions.appendChild(un);
     } else {
       const canEquip = b.kind !== 'weapon' || !it.cls || it.cls === S.cls;
-      const eqb = el('button', 'btn gold', canEquip ? '장착' : '장착 불가'); eqb.disabled = !canEquip;
-      eqb.addEventListener('click', () => { if (equipItem(it)) { bagSel = null; refreshModal(); } });
-      actions.appendChild(eqb);
+      if (b.kind === 'ring' && canEquip) {
+        for (const rs of ['ring1', 'ring2']) {
+          const occ = S[rs];
+          const rb = el('button', 'btn gold', occ ? `반지 ${rs === 'ring1' ? '1' : '2'} 교체` : `반지 ${rs === 'ring1' ? '1' : '2'}에 장착`);
+          rb.addEventListener('click', () => { if (equipItem(it, rs)) { bagSel = null; refreshModal(); } });
+          actions.appendChild(rb);
+        }
+      } else {
+        const eqb = el('button', 'btn gold', canEquip ? '장착' : '장착 불가'); eqb.disabled = !canEquip;
+        eqb.addEventListener('click', () => { if (equipItem(it)) { bagSel = null; refreshModal(); } });
+        actions.appendChild(eqb);
+      }
       if (bagDiscard === it.uid) {
         const cf = el('button', 'btn danger', '정말 버리기');
         cf.addEventListener('click', () => { discardItem(it); bagDiscard = null; bagSel = null; refreshModal(); });
@@ -581,6 +601,7 @@ function buildStatsBody(body) {
   addSum('최대 HP', ST.maxHp);
   addSum('최대 MP', ST.maxMp);
   addSum('치명타', Math.round(ST.crit * 100) + '%');
+  addSum('마법 저항', (ST.mr || 0) + '%');
   addSum('남은 스탯 포인트', S.statPoints);
   body.appendChild(sum);
   const descs = {
@@ -640,6 +661,27 @@ function buildShopBody(body) {
   }
   body.appendChild(list);
 
+  // 장비 구매 (티셔츠·장갑·망토·반지·목걸이: 기본·중급)
+  body.appendChild(el('div', 'sec-title', '장비 구매'));
+  const eqList = el('div', 'shop-list');
+  for (const se of SHOP_EQUIP) {
+    const b = ITEM_BASE[se.base];
+    if (!b) continue;
+    const row = el('div', 'shop-row');
+    const ico = el('span', 'shop-ico'); ico.appendChild(el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑')); row.appendChild(ico);
+    const nm = el('span', 'shop-name');
+    const nmB = el('b', null, b.name); nmB.style.color = RARITY[b.rar].color; nm.appendChild(nmB);
+    nm.appendChild(el('span', null, `${RARITY[b.rar].name} · ${itemStatsLine({ base: se.base, enh: 0 })}`));
+    row.appendChild(nm);
+    row.appendChild(el('span', 'shop-price', se.price + 'G'));
+    const buy = el('button', 'btn small shop-buy', '구매');
+    buy.disabled = S.gold < se.price;
+    buy.addEventListener('click', () => { if (buyItem('equip', se.base, se.price)) refreshModal(); });
+    row.appendChild(buy);
+    eqList.appendChild(row);
+  }
+  body.appendChild(eqList);
+
   if (S.inventory.length) {
     body.appendChild(el('div', 'sec-title', '장비 팔기'));
     for (const it of S.inventory) {
@@ -663,15 +705,14 @@ function openSmith() {
   showModal('대장장이 · 강화', buildSmithBody);
 }
 function findEquipByUid(uid) {
-  if (S.weapon && S.weapon.uid === uid) return S.weapon;
-  if (S.armor && S.armor.uid === uid) return S.armor;
+  for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid === uid) return S[sl.key];
   return S.inventory.find(it => it.uid === uid) || null;
 }
 function buildSmithBody(body) {
   if (smithState.animItem) { buildEnhanceAnim(body); return; }
   if (smithState.result) { buildEnhanceResult(body); return; }
 
-  body.appendChild(el('div', 'help-text', '무기는 +6까지 안전(100%)하지만 +7부터 실패 시 증발합니다. 방어구는 +4까지 안전하고 +5부터 실패 시 증발합니다.'));
+  body.appendChild(el('div', 'help-text', '무기는 +6까지 안전(100%)하지만 +7부터 실패 시 증발합니다. 방어구·티·장갑·망토·장신구는 +4까지 안전하고 +5부터 실패 시 증발합니다.'));
   const wSc = S.scrolls.weapon || 0, aSc = S.scrolls.armor || 0;
   const scRow = el('div', 'shop-gold');
   scRow.style.justifyContent = 'flex-start';
@@ -679,8 +720,7 @@ function buildSmithBody(body) {
   body.appendChild(scRow);
 
   const items = [];
-  if (S.weapon) items.push({ item: S.weapon, eq: true });
-  if (S.armor) items.push({ item: S.armor, eq: true });
+  for (const sl of EQUIP_SLOTS) if (S[sl.key]) items.push({ item: S[sl.key], eq: true });
   for (const it of S.inventory) { const b = ITEM_BASE[it.base]; if (b.kind === 'weapon' && it.cls !== S.cls) continue; items.push({ item: it, eq: false }); }
 
   body.appendChild(el('div', 'sec-title', '강화할 장비 선택'));
@@ -688,12 +728,12 @@ function buildSmithBody(body) {
   for (const { item, eq } of items) {
     const b = ITEM_BASE[item.base];
     const row = el('button', 'smith-item' + (smithState.selUid === item.uid ? ' sel' : ''));
-    row.appendChild(el('span', 'inv-ico ' + b.kind, b.kind === 'weapon' ? '검' : '갑'));
+    row.appendChild(el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑'));
     const meta = el('span', 'inv-meta');
     const nm = el('span', 'inv-name', itemName(item)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
     meta.appendChild(el('span', 'inv-sub', itemStatsLine(item)));
     row.appendChild(meta);
-    const tag = el('span', 'tag', eq ? '장착 중' : (b.kind === 'weapon' ? '무기' : '방어구'));
+    const tag = el('span', 'tag', eq ? '장착 중' : (KIND_NAMES[b.kind] || '방어구'));
     row.appendChild(tag);
     row.addEventListener('click', () => { smithState.selUid = item.uid; smithState.confirm = false; refreshModal(); sfx('ui'); });
     body.appendChild(row);
@@ -704,7 +744,7 @@ function buildSmithBody(body) {
     const b = ITEM_BASE[sel.base];
     const target = sel.enh + 1;
     const info = enhInfo(sel.kind, target);
-    const scKey = sel.kind === 'weapon' ? 'weapon' : 'armor';
+    const scKey = enhCat(sel.kind);
     const scCnt = S.scrolls[scKey] || 0;
     const panel = el('div', 'enh-panel');
     const arrow = el('div', 'enh-arrow');
@@ -716,7 +756,7 @@ function buildSmithBody(body) {
       const tr1 = el('tr'); tr1.appendChild(el('td', null, '성공 확률')); tr1.appendChild(el('td', 'rate-' + (info.safe ? 'safe' : (info.rate >= 0.5 ? 'risk' : 'danger')), Math.round(info.rate * 100) + '%' + (info.safe ? ' (안전 구간)' : ''))); tbl.appendChild(tr1);
       const tr2 = el('tr'); tr2.appendChild(el('td', null, '실패 시')); tr2.appendChild(el('td', info.destroy ? 'danger' : 'rate-safe', info.destroy ? '장비 증발' : '변화 없음')); tbl.appendChild(tr2);
       const tr3 = el('tr'); tr3.appendChild(el('td', null, '소모')); tr3.appendChild(el('td', null, `${SCROLLS[scKey].name} 1장 (보유 ${scCnt}장)`)); tbl.appendChild(tr3);
-      const tr4 = el('tr'); tr4.appendChild(el('td', null, '강화 효과')); tr4.appendChild(el('td', null, sel.kind === 'weapon' ? `공격력 +2 (현재 +${sel.enh * 2} → +${target * 2})` : `방어력 +1 · 최대HP +4 (현재 +${sel.enh}/${sel.enh * 4} → +${target}/${target * 4})`)); tbl.appendChild(tr4);
+      const tr4 = el('tr'); tr4.appendChild(el('td', null, '강화 효과')); tr4.appendChild(el('td', null, enhCat(sel.kind) === 'weapon' ? `공격력 +2 (현재 +${sel.enh * 2} → +${target * 2})` : `방어력 +1 · 최대HP +4 (현재 +${sel.enh}/${sel.enh * 4} → +${target}/${target * 4})`)); tbl.appendChild(tr4);
       panel.appendChild(tbl);
       const note = el('div', 'enh-note');
       if (info.destroy) {
@@ -886,12 +926,12 @@ function buildEnhanceResult(body) {
   if (ok) {
     const tbl = el('table', 'enh-table');
     const tr = el('tr'); tr.appendChild(el('td', null, '현재 강화 효과'));
-    tr.appendChild(el('td', 'rate-safe', r.kind === 'weapon' ? `공격력 +${r.target * 2}` : `방어력 +${r.target} · 최대HP +${r.target * 4}`));
+    tr.appendChild(el('td', 'rate-safe', enhCat(r.kind) === 'weapon' ? `공격력 +${r.target * 2}` : `방어력 +${r.target} · 최대HP +${r.target * 4}`));
     tbl.appendChild(tr); body.appendChild(tbl);
   }
   const row = el('div', 'enh-done-row');
   const item = r.item && findEquipByUid(r.item.uid);
-  if (ok && item && (S.scrolls[item.kind === 'weapon' ? 'weapon' : 'armor'] || 0) > 0 && item.enh < MAX_ENH) {
+  if (ok && item && (S.scrolls[enhCat(item.kind)] || 0) > 0 && item.enh < MAX_ENH) {
     const again = el('button', 'btn gold', '계속 강화');
     again.addEventListener('click', () => { smithState.result = null; smithState.selUid = item.uid; refreshModal(); });
     row.appendChild(again);
@@ -947,7 +987,7 @@ function resetToTitleForNewGame() {
   S.cls = null; S.level = 1; S.exp = 0; S.gold = 0; S.map = 'town';
   S.potions = { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 };
   S.scrolls = { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 };
-  S.weapon = null; S.armor = null; S.inventory = [];
+  S.weapon = null; S.armor = null; S.shirt = null; S.gloves = null; S.cloak = null; S.ring1 = null; S.ring2 = null; S.amulet = null; S.inventory = [];
   S.stats = null; S.statPoints = 0; S.satiety = 100; S.alignment = 0;
   S.bossKills = 0; S.bestZone = 0; S.sound = true; S.kills = 0;
   P.cls = 'knight'; P.dead = false; P.hp = 1; P.mp = 1; P.fx = 15; P.fy = 15;

@@ -280,12 +280,15 @@ h1,h2,h3,p{ margin:0; }
 .al-law{ color:#8fc0ff; } .al-cha{ color:#ff9484; } .al-neu{ color:#dcd4c2; }
 
 /* 가방/스탯 */
-.equip-box{ display:flex; gap:8px; margin-bottom:8px; }
-.equip-slot{ flex:1 1 0; min-width:0; padding:7px 9px; background:rgba(0,0,0,.24); border:1px solid #4a3c2a; border-radius:9px; display:flex; flex-direction:column; gap:2px; cursor:pointer; }
+.equip-box{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; margin-bottom:8px; }
+@media (min-width:520px){ .equip-box{ grid-template-columns:repeat(4, minmax(0,1fr)); } }
+.equip-slot{ min-width:0; padding:7px 9px; background:rgba(0,0,0,.24); border:1px solid #4a3c2a; border-radius:9px; display:flex; flex-direction:column; gap:2px; cursor:pointer; }
+.equip-slot.empty{ border-style:dashed; border-color:#3a2f22; cursor:default; }
+.equip-slot.sel{ border-color:#e0b45a; background:rgba(120,90,40,.28); }
 .equip-slot:active{ filter:brightness(1.2); }
 .equip-slot .es-kind{ font-family:Galmuri11, sans-serif; font-size:10px; color:#a89678; }
 .equip-slot .es-name{ font-family:Galmuri11, sans-serif; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.equip-slot .es-stat{ font-size:11px; color:#bca988; }
+.equip-slot .es-stat{ font-size:10.5px; color:#bca988; line-height:1.35; }
 .inv-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:5px; }
 @media (min-width:520px){ .inv-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
 .inv-item{ display:flex; align-items:center; gap:7px; padding:6px 8px; min-height:46px; background:rgba(0,0,0,.22); border:1px solid #3f3322; border-radius:8px; text-align:left; min-width:0; }
@@ -294,6 +297,11 @@ h1,h2,h3,p{ margin:0; }
 .inv-ico{ flex:0 0 26px; width:26px; height:26px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:Galmuri11, sans-serif; font-size:12px; border:1px solid; }
 .inv-ico.weapon{ color:#e8eef8; border-color:#7f8a9a; background:radial-gradient(circle at 40% 30%, #5a6474, #262c36); }
 .inv-ico.armor{ color:#f0d8a8; border-color:#9a8450; background:radial-gradient(circle at 40% 30%, #6a5a36, #2e2618); }
+.inv-ico.shirt{ color:#e8dcc0; border-color:#8a7a5a; background:radial-gradient(circle at 40% 30%, #5a5040, #28231a); }
+.inv-ico.gloves{ color:#f0c8a0; border-color:#9a6a48; background:radial-gradient(circle at 40% 30%, #6a4630, #2c1c12); }
+.inv-ico.cloak{ color:#c8d8f0; border-color:#5a6a8a; background:radial-gradient(circle at 40% 30%, #3e4a64, #1a1f2c); }
+.inv-ico.ring{ color:#ffe2a0; border-color:#b08a40; background:radial-gradient(circle at 40% 30%, #7a5c22, #2e2210); }
+.inv-ico.amulet{ color:#d8c8ff; border-color:#7a6aa8; background:radial-gradient(circle at 40% 30%, #4e427a, #1e1a2e); }
 .inv-meta{ min-width:0; flex:1 1 auto; }
 .inv-name{ display:block; font-family:Galmuri11, sans-serif; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .inv-sub{ display:block; font-size:10.5px; color:#a89678; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
