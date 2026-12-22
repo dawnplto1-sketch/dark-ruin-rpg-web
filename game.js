@@ -272,14 +272,15 @@ function recalc() {
   const wAtk = wb ? wb.atk + wEnh.atk : 0;
   const wMp = wb && wb.mp ? wb.mp : 0;
   const wCrit = wb && wb.crit ? wb.crit : 0;
+  const wStat = (k) => (wb && wb[k]) ? wb[k] : 0;
   const eb = equipBonuses();
-  // 장비의 능력치 보너스(STR/DEX/CON/INT/WIS/CHA)를 반영한 실효 능력치
+  // 장비의 능력치 보너스(STR/DEX/CON/INT/WIS/CHA)를 반영한 실효 능력치 (무기의 능력치 보너스도 포함)
   const est = {
-    STR: st.STR + eb.str, DEX: st.DEX + eb.dex, CON: st.CON + eb.con,
-    INT: st.INT + eb.int, WIS: st.WIS + eb.wis, CHA: st.CHA + eb.cha
+    STR: st.STR + eb.str + wStat('str'), DEX: st.DEX + eb.dex + wStat('dex'), CON: st.CON + eb.con + wStat('con'),
+    INT: st.INT + eb.int + wStat('int'), WIS: st.WIS + eb.wis + wStat('wis'), CHA: st.CHA + eb.cha + wStat('cha')
   };
   const d = {};
-  d.maxHp = Math.round(50 + est.CON * 6 + c.hpG * (lv - 1) + eb.hp);
+  d.maxHp = Math.round(50 + est.CON * 6 + c.hpG * (lv - 1) + eb.hp + wStat('hp'));
   d.maxMp = Math.round(20 + (est.INT + est.WIS) * 3 + c.mpG * (lv - 1) + wMp + eb.mp);
   let atkRaw = 4 + c.atkG * (lv - 1) + wAtk + eb.atk;
   if (S.cls === 'knight') atkRaw += est.STR * 0.6 + est.DEX * 0.15;
@@ -289,11 +290,11 @@ function recalc() {
   const tf = activeTransform();
   if (tf && tf.atkPct) atkRaw *= (1 + tf.atkPct);
   d.atk = Math.round(atkRaw * 10) / 10;
-  d.def = est.CON * 0.35 + lv * 0.4 + eb.def + (tf ? (tf.def || 0) : 0);
+  d.def = est.CON * 0.35 + lv * 0.4 + eb.def + wStat('def') + (tf ? (tf.def || 0) : 0);
   d.ac = 10 - Math.round(d.def);
   d.crit = Math.min(0.5, 0.08 + est.DEX * 0.006 + wCrit + eb.crit);
   if (tf) d.crit = Math.min(0.75, d.crit + (tf.crit || 0));
-  d.mr = Math.min(60, eb.mr || 0);
+  d.mr = Math.min(60, (eb.mr || 0) + wStat('mr'));
   d.spd = c.spd;
   d.mpRegen = 1.5 + est.WIS * 0.25 + (tf ? (tf.mpReg || 0) : 0);
   d.hpRegen = 1.0 + est.CON * 0.08;
@@ -374,6 +375,7 @@ function loadZone(zid, fromZid, opts = {}) {
   if (!zone.miniBase) zone.miniBase = buildMinimapBase(zone);
   MON = []; LOOT = []; PROJ = []; TEL = []; FX = []; PARTS = []; FLOATS = [];
   P.target = null; P.moveDest = null; P.path = null; P.pendingInteract = null; P.volley = null; P.stuckT = 0;
+  if (AUTO.on) { AUTO.target = null; AUTO.waitLogged = false; AUTO.moving = false; AUTO.manualT = 0; AUTO.stuckT = 0; AUTO.slideT = 0; }
   P.dodgeT = 0; P.atkT = 0; P.attackAnim = null; P.comboT = 0; P.chain = 0; P.pushX = 0; P.pushY = 0;
   let sp = zone.entry || { fx: zone.w / 2, fy: zone.h / 2 };
   if (!opts.entry && fromZid && zone.entryFrom && zone.entryFrom[fromZid]) sp = zone.entryFrom[fromZid];
@@ -831,6 +833,139 @@ function doDodge() {
   audioInit(); sfx('dodge'); vib(8);
 }
 
+/* ---------- 자동 사냥 (AUTO 토글) ---------- */
+const AUTO = {
+  on: false, target: null, waitLogged: false, manualT: 0, skillT: 0,
+  moving: false, moveAng: 0, stuckT: 0, slideT: 0, slideAng: 0
+};
+function autoActive() {
+  return AUTO.on && running && !P.dead && AUTO.manualT <= 0 && !(typeof modalIsOpen === 'function' && modalIsOpen());
+}
+function autoManualOverride(sec) {
+  if (AUTO.on) AUTO.manualT = Math.max(AUTO.manualT, sec);
+}
+function setAuto(on, opts) {
+  opts = opts || {};
+  on = !!on;
+  if (AUTO.on === on) { if (typeof uiUpdateAutoButton === 'function') uiUpdateAutoButton(true); return; }
+  const prevTgt = AUTO.target;
+  AUTO.on = on;
+  AUTO.moving = false; AUTO.target = null; AUTO.stuckT = 0; AUTO.slideT = 0; AUTO.manualT = 0;
+  AUTO.skillT = on ? 0.35 : 0;
+  if (on) {
+    AUTO.waitLogged = false;
+    addLog('자동 사냥 시작', '#ffe0a0');
+    if (zone && zone.safe) {
+      AUTO.waitLogged = true;
+      addLog('마을에서는 대기 중 (사냥터에서 자동으로 사냥합니다)', '#e8d8a8');
+    }
+    sfx('buff');
+  } else {
+    if (prevTgt && P.target === prevTgt) P.target = null;
+    addLog(opts.reason === 'death' ? '자동 사냥 종료 (쓰러짐)' : '자동 사냥 종료', '#d8b890');
+    sfx('ui');
+  }
+  if (typeof uiUpdateAutoButton === 'function') uiUpdateAutoButton(true);
+}
+function toggleAuto() {
+  if (!running || P.dead) return;
+  if (typeof modalIsOpen === 'function' && modalIsOpen()) return;
+  audioInit();
+  setAuto(!AUTO.on);
+}
+function autoFindTarget() {
+  let best = null, bestD = 1e9;
+  for (const m of MON) {
+    if (!m.alive || m.dead || m.dummy) continue;
+    const d = Math.hypot(m.fx - P.fx, m.fy - P.fy) - m.r;
+    if (d < bestD) { best = m; bestD = d; }
+  }
+  return best;
+}
+function autoSkillCost(i) {
+  const info = CLASSES[S.cls] && CLASSES[S.cls].skillInfo[i];
+  if (!info) return 9999;
+  const tf = activeTransform();
+  return Math.round(info.mp * ((tf && tf.skillCost) ? tf.skillCost : 1));
+}
+function autoTrySkill(tgt, gap) {
+  const info = CLASSES[S.cls].skillInfo || [];
+  const mpPct = ST.maxMp ? P.mp / ST.maxMp : 0;
+  const ready = (i) => info[i] && P.skillCd[i] <= 0 && P.mp >= autoSkillCost(i);
+  if (S.cls === 'knight') {
+    if (mpPct < 0.25) return;
+    if (gap <= 2.0 && ready(1)) { useSkill(1); AUTO.skillT = 1.0; return; }
+    if (gap <= 1.9 && ready(0)) { useSkill(0); AUTO.skillT = 0.85; return; }
+  } else if (S.cls === 'elf') {
+    if (mpPct < 0.25) return;
+    if (gap <= 8.2 && ready(1)) { useSkill(1); AUTO.skillT = 1.2; return; }
+    if (gap <= 6.5 && ready(0) && P.hp > ST.maxHp * 0.45) { useSkill(0); AUTO.skillT = 0.9; return; }
+  } else if (S.cls === 'mage') {
+    if (P.hp < ST.maxHp * 0.6 && ready(2)) { useSkill(2); AUTO.skillT = 0.8; return; }
+    if (mpPct < 0.25) return;
+    if (gap <= 2.2 && ready(1)) { useSkill(1); AUTO.skillT = 1.0; return; }
+    if (gap <= 8.2 && ready(0)) { useSkill(0); AUTO.skillT = 0.9; return; }
+  }
+  AUTO.skillT = 0.25;
+}
+function autoUsePotions() {
+  if (P.dead || P.potionCd > 0) return;
+  const hpPct = ST.maxHp ? P.hp / ST.maxHp : 1;
+  const mpPct = ST.maxMp ? P.mp / ST.maxMp : 1;
+  if (hpPct < 0.55) {
+    const hasRed = (S.potions.red || 0) > 0, hasOrg = (S.potions.orange || 0) > 0;
+    if (hasOrg && (hpPct < 0.34 || !hasRed)) { usePotion('orange'); return; }
+    if (hasRed) { usePotion('red'); return; }
+    if (hasOrg) { usePotion('orange'); return; }
+  }
+  if (mpPct < 0.25 && (S.potions.blue || 0) > 0) usePotion('blue');
+}
+function updateAuto(dt) {
+  if (!AUTO.on) { AUTO.moving = false; return; }
+  if (AUTO.manualT > 0) AUTO.manualT = Math.max(0, AUTO.manualT - dt);
+  if (AUTO.slideT > 0) AUTO.slideT -= dt;
+  if (AUTO.skillT > 0) AUTO.skillT -= dt;
+  if (P.dead) { AUTO.moving = false; return; }
+  const inTown = !!(zone && zone.safe);
+  if (!inTown) autoUsePotions();
+  if (!autoActive()) { AUTO.moving = false; return; }
+  if (inTown) {
+    AUTO.moving = false; AUTO.target = null;
+    if (!AUTO.waitLogged) {
+      AUTO.waitLogged = true;
+      addLog('마을에서는 대기 중 (사냥터에서 자동으로 사냥합니다)', '#e8d8a8');
+    }
+    return;
+  }
+  let tgt = AUTO.target;
+  if (!tgt || tgt.dead || !tgt.alive || MON.indexOf(tgt) < 0) tgt = null;
+  if (!tgt) { tgt = autoFindTarget(); AUTO.target = tgt; }
+  if (!tgt) { AUTO.moving = false; if (P.target && !P.target.alive) P.target = null; return; }
+  P.target = tgt;
+  const dx = tgt.fx - P.fx, dy = tgt.fy - P.fy;
+  const dist = Math.hypot(dx, dy) || 0.0001;
+  const gap = dist - tgt.r;
+  const isKnight = S.cls === 'knight';
+  const reach = isKnight ? 2.2 : 7.8;
+  const stopGap = isKnight ? 1.22 : 5.4;
+  const attackGap = isKnight ? 1.45 : reach - 0.35;
+  if (AUTO.skillT <= 0) autoTrySkill(tgt, gap);
+  if (gap <= attackGap && P.atkT <= 0 && P.dodgeT <= 0) {
+    AUTO.moving = false;
+    P.aimX = dx / dist; P.aimY = dy / dist;
+    tryPlayerAttack();
+  }
+  if (gap > stopGap && P.dodgeT <= 0) {
+    if (P.moveDest || P.path) { P.moveDest = null; P.path = null; }
+    AUTO.moving = true;
+    AUTO.moveAng = Math.atan2(dy, dx);
+  } else if (gap <= stopGap) {
+    AUTO.moving = false;
+    if (P.moveDest || P.path) { P.moveDest = null; P.path = null; }
+    P.aimX = dx / dist; P.aimY = dy / dist;
+  }
+}
+
 /* ---------- 아이템 사용 ---------- */
 function useQuick(idx) {
   const q = QUICK_SLOTS[idx];
@@ -927,11 +1062,17 @@ function randomWarp() {
 function randomPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function pickBaseByRar(kind, rar) {
   const all = basesOfKind(kind);
-  let list = all.filter(b => b.rar === rar);
-  if (!list.length && rar === 'rare') list = all.filter(b => b.rar === 'advanced');
-  if (!list.length && rar === 'normal') list = all.filter(b => b.rar === 'advanced');
-  if (!list.length) list = all;
-  return randomPick(list);
+  let idx = RARITY_ORDER.indexOf(rar);
+  if (idx < 0) idx = 0;
+  for (let i = idx; i >= 0; i--) {
+    const list = all.filter(b => b.rar === RARITY_ORDER[i]);
+    if (list.length) return randomPick(list);
+  }
+  for (let i = idx + 1; i < RARITY_ORDER.length; i++) {
+    const list = all.filter(b => b.rar === RARITY_ORDER[i]);
+    if (list.length) return randomPick(list);
+  }
+  return randomPick(all);
 }
 function rollEquip(kindPref, rarPref) {
   let rar = rarPref;
@@ -945,13 +1086,36 @@ function rollEquip(kindPref, rarPref) {
     let cls = S.cls;
     if (Math.random() < 0.22) { const others = ['knight', 'elf', 'mage'].filter(c => c !== S.cls); cls = others[Math.floor(Math.random() * others.length)]; }
     const wpool = WEAPON_BASES[cls] || WEAPON_BASES.knight;
-    let list = wpool.filter(b => b.rar === rar);
+    let idx = RARITY_ORDER.indexOf(rar);
+    if (idx < 0) idx = 0;
+    let list = [];
+    for (let i = idx; i >= 0 && !list.length; i--) list = wpool.filter(b => b.rar === RARITY_ORDER[i]);
     if (!list.length) list = wpool;
     const b = list[Math.floor(Math.random() * list.length)] || wpool[0];
     return { uid: uidSeq++, kind: 'weapon', base: b.id, cls, enh: 0 };
   }
   const b = pickBaseByRar(kind, rar);
   return { uid: uidSeq++, kind: b.kind, base: b.id, cls: 'any', enh: 0 };
+}
+/* 지역별 영웅(epic)·전설(legendary)·신화(mythic) 드롭 확률 */
+const HIGH_DROP_RATES = {
+  meadow: { epic: 0.004 },
+  dungeon1: { epic: 0.008 },
+  dungeon2: { epic: 0.015, legendary: 0.003 },
+  wasteland: { epic: 0.015, legendary: 0.003 },
+  frostfield: { epic: 0.018, legendary: 0.004 },
+  lavacave: { epic: 0.035, legendary: 0.009 },
+  abyss: { epic: 0.05, legendary: 0.018, mythic: 0.0035 }
+};
+function rollHighRarity(zid) {
+  const t = HIGH_DROP_RATES[zid];
+  if (!t) return null;
+  const r = Math.random();
+  const m = t.mythic || 0, l = t.legendary || 0, e = t.epic || 0;
+  if (m && r < m) return 'mythic';
+  if (l && r < m + l) return 'legendary';
+  if (e && r < m + l + e) return 'epic';
+  return null;
 }
 function spawnDrops(m) {
   if (m.dummy) return;
@@ -966,11 +1130,12 @@ function spawnDrops(m) {
       drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' });
       drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'meat' });
       drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
-      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt', 'armor']), 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak']), 'rare') });
+      // 상위 등급: 영웅 확정 + 전설 높은 확률 + 신화 소확률
+      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt', 'armor']), 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak']), Math.random() < 0.35 ? 'legendary' : 'epic') });
       drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), Math.random() < 0.06 ? 'mythic' : 'advanced') });
     } else if (m.type === 'abyssking') {
       // 심연의 제왕: 최상급 골드 + 강화 주문서 다량 + 희귀 장비/장신구 확정 드롭
       drops.push({ kind: 'gold', amount: 620 }, { kind: 'gold', amount: 480 }, { kind: 'gold', amount: 360 }, { kind: 'gold', amount: 260 }, { kind: 'gold', amount: 180 });
@@ -979,21 +1144,21 @@ function spawnDrops(m) {
       drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' }, { kind: 'scroll', key: 'return' });
       drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'meat' });
       drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
-      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(['armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak']), 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
-      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
+      // 상위 등급: 영웅~전설 확정 + 신화 체감 확률
+      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], Math.random() < 0.65 ? 'legendary' : 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(['armor', 'shirt', 'gloves', 'cloak', 'ring'], 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), Math.random() < 0.12 ? 'mythic' : 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), Math.random() < 0.8 ? 'legendary' : 'epic') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), Math.random() < 0.10 ? 'mythic' : 'legendary') });
     } else {
     drops.push({ kind: 'gold', amount: 280 }, { kind: 'gold', amount: 180 }, { kind: 'gold', amount: 110 });
     drops.push({ kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' });
     drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' });
     drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'meat' });
     drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
-    drops.push({ kind: 'equip', item: rollEquip(null, 'rare') });
-    // 보스 추가 드롭: 고급 장신구·방어구 확정 2종 (드롭 풀에 없는 희귀 등급은 고급으로 대체)
-    drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'amulet', 'cloak', 'gloves', 'shirt', 'armor']), 'rare') });
+    // 희귀~영웅 확정 + 전설 확률
+    drops.push({ kind: 'equip', item: rollEquip(null, Math.random() < 0.4 ? 'epic' : 'rare') });
+    drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'amulet', 'cloak', 'gloves', 'shirt', 'armor']), Math.random() < 0.12 ? 'legendary' : Math.random() < 0.5 ? 'epic' : 'rare') });
     drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
     }
   } else {
@@ -1038,6 +1203,9 @@ function spawnDrops(m) {
       if (R() < 0.10) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced') });
     } else if (zid === 'lavacave' && R() < 0.10) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced') });
     else if (zid === 'abyss' && R() < 0.12) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.55 ? 'rare' : 'advanced') });
+    // 상위 등급(영웅·전설·신화) 드롭 — 지역별 확률
+    const hiRar = rollHighRarity(zid);
+    if (hiRar) drops.push({ kind: 'equip', item: rollEquip(null, hiRar) });
   }
   // 모든 드롭은 잠깐(약 0.35~0.5초) 바닥에 튕긴 뒤 플레이어 쪽으로 자동으로 빨려 들어온다.
   for (let di = 0; di < drops.length; di++) {
@@ -1076,10 +1244,23 @@ function tryPickup(l) {
   }
   if (l.kind === 'equip') {
     const b = ITEM_BASE[l.item.base];
+    const rar = RARITY[b.rar] || RARITY.normal;
     S.inventory.push(l.item); l.alive = false;
-    sfx('item');
-    addLog(`${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다.`, RARITY[b.rar].color);
-    addFloat(P.fx, P.fy, 1.5, itemName(l.item), RARITY[b.rar].color, 13);
+    if (b.rar === 'epic' || b.rar === 'legendary' || b.rar === 'mythic') {
+      addLog(`[${rar.name}] ${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다!`, rar.color);
+      addFloat(P.fx, P.fy, 2.4, `[${rar.name}] ${itemName(l.item)}`, rar.color, b.rar === 'mythic' ? 20 : b.rar === 'legendary' ? 18 : 16, true);
+      FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.9, t: 0, dur: 0.55, color: rar.color, lw: 4 });
+      FX.push({ type: 'burst', fx: P.fx, fy: P.fy, z: 16, r: 1.5, t: 0, dur: 0.45, color: rar.color });
+      sfx('enh_ok'); vib([18, 30, 40]);
+      goldFlash = Math.max(goldFlash, b.rar === 'mythic' ? 0.9 : b.rar === 'legendary' ? 0.7 : 0.5);
+      if (typeof onlineSystem === 'function') { try { onlineSystem('rare_drop', { item: b.name, rar: b.rar }); } catch (e) { } }
+      if (b.rar === 'mythic' && typeof uiShowBanner === 'function') uiShowBanner(`[신화] ${itemName(l.item)} 획득!`, '전설을 뛰어넘은 최상급 장비', 2.2, rar.color);
+      else if (b.rar === 'legendary' && typeof uiShowBanner === 'function') uiShowBanner(`[전설] ${itemName(l.item)} 획득!`, '강력한 전설 장비가 손에 들어왔습니다', 1.9, rar.color);
+    } else {
+      sfx('item');
+      addLog(`${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다.`, rar.color);
+      addFloat(P.fx, P.fy, 1.5, itemName(l.item), rar.color, 13);
+    }
     saveAll(); return true;
   }
   return false;
@@ -1136,6 +1317,7 @@ function damagePlayer(amount, src) {
 function playerDie() {
   if (P.dead) return;
   P.dead = true; P.volley = null;
+  if (AUTO.on) setAuto(false, { reason: 'death' });
   const loss = Math.floor(expNeed(S.level) * 0.05);
   S.exp = Math.max(0, S.exp - loss);
   addLog(`쓰러졌습니다… 경험치 ${loss}${josa(String(loss), '을', '를')} 잃었습니다.`, '#ff8a7a');
@@ -1206,21 +1388,27 @@ function sellItem(item) {
   return price;
 }
 function buyItem(kind, key, price) {
-  if (S.gold < price) { addLog('골드가 부족합니다.', '#d8a080'); sfx('deny'); return false; }
+  let qty = arguments.length > 3 ? parseInt(arguments[3], 10) : 1;
+  if (!(qty >= 1)) qty = 1;
+  if (qty > 99) qty = 99;
+  const total = price * qty;
+  if (S.gold < total) { addLog('골드가 부족합니다.', '#d8a080'); sfx('deny'); return false; }
   if (kind === 'equip') {
     const b = ITEM_BASE[key];
     if (!b) return false;
-    S.gold -= price;
-    const item = { uid: uidSeq++, kind: b.kind, base: b.id, cls: b.kind === 'weapon' ? S.cls : 'any', enh: 0 };
-    S.inventory.push(item);
-    addLog(`${b.name}${josa(b.name, '을', '를')} 구매했습니다. (-${price} 골드)` , '#d8ccb0');
+    S.gold -= total;
+    for (let i = 0; i < qty; i++) {
+      const item = { uid: uidSeq++, kind: b.kind, base: b.id, cls: b.kind === 'weapon' ? S.cls : 'any', enh: 0 };
+      S.inventory.push(item);
+    }
+    addLog(`${b.name}${qty > 1 ? ' ×' + qty : ''} 구매했습니다. (-${total} 골드)`, '#d8ccb0');
     sfx('coin'); saveAll();
     return true;
   }
-  S.gold -= price;
-  if (kind === 'potion') S.potions[key] = (S.potions[key] || 0) + 1; else S.scrolls[key] = (S.scrolls[key] || 0) + 1;
+  S.gold -= total;
+  if (kind === 'potion') S.potions[key] = (S.potions[key] || 0) + qty; else S.scrolls[key] = (S.scrolls[key] || 0) + qty;
   const nm = kind === 'potion' ? CONSUMABLES[key].name : SCROLLS[key].name;
-  addLog(`${nm}${josa(nm, '을', '를')} 구매했습니다. (-${price} 골드)`, '#d8ccb0');
+  addLog(`${nm}${qty > 1 ? ' ×' + qty : ''}${josa(nm, '을', '를')} 구매했습니다. (-${total} 골드)`, '#d8ccb0');
   sfx('coin'); saveAll();
   return true;
 }
@@ -1267,7 +1455,7 @@ function doEnhance(item) {
 const BULK_SELL_MODES = {
   normal: { label: '일반 전부 팔기', rars: ['normal'], keepEnhanced: true },
   normal_advanced: { label: '일반+고급 팔기', rars: ['normal', 'advanced'], keepEnhanced: true },
-  all: { label: '미장착 전체 팔기', rars: ['normal', 'advanced', 'rare'], keepEnhanced: false }
+  all: { label: '미장착 전체 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'], keepEnhanced: false }
 };
 function bulkSellCandidates(mode) {
   const m = BULK_SELL_MODES[mode];
@@ -1829,6 +2017,7 @@ function updatePlayerMove(dt) {
   const mv = getMoveVec();
   const mag = Math.hypot(mv.x, mv.y);
   if (mag > 0.08) {
+    if (AUTO.on) autoManualOverride(0.75);
     P.moveDest = null; P.path = null; P.pendingInteract = null;
     const td = screenDirToTile(mv.x / mag, mv.y / mag);
     const sp = moveSpeedNow();
@@ -1842,6 +2031,21 @@ function updatePlayerMove(dt) {
     if (P.buffs.moveHaste > 0 && Math.random() < dt * 22) spawnWindTrail();
   } else if (P.moveDest) {
     followPath(dt);
+  } else if (AUTO.on && AUTO.moving && AUTO.manualT <= 0) {
+    const ang = AUTO.moveAng + (AUTO.slideT > 0 ? AUTO.slideAng : 0);
+    const sp = moveSpeedNow();
+    const k = 1 - Math.exp(-dt * 20);
+    P.vx += (Math.cos(ang) * sp - P.vx) * k; P.vy += (Math.sin(ang) * sp - P.vy) * k;
+    const px0 = P.fx, py0 = P.fy;
+    moveEnt(P, P.vx * dt, P.vy * dt);
+    P.moveAngle = ang;
+    if (!(P.target && P.target.alive && !P.target.dead)) { P.aimX = Math.cos(ang); P.aimY = Math.sin(ang); }
+    P.moving = true; P.walkT += dt * (sp / 3.6);
+    if (P.buffs.moveHaste > 0 && Math.random() < dt * 22) spawnWindTrail();
+    if (Math.hypot(P.fx - px0, P.fy - py0) < sp * dt * 0.25) {
+      AUTO.stuckT += dt;
+      if (AUTO.stuckT > 0.35) { AUTO.stuckT = 0; AUTO.slideT = 0.55; AUTO.slideAng = (Math.random() < 0.5 ? 1 : -1) * 1.1; }
+    } else AUTO.stuckT = 0;
   } else {
     P.vx *= Math.pow(0.0001, dt); P.vy *= Math.pow(0.0001, dt);
     P.moving = false;
@@ -1914,6 +2118,7 @@ function update(dt) {
     if (gTime - (P.lastSatSave || 0) > 20) { P.lastSatSave = gTime; saveAll(); }
   }
   if (!P.dead) {
+    if (AUTO.on) updateAuto(dt);
     updatePlayerMove(dt);
     if (attackHeldNow() && P.atkT <= 0 && P.dodgeT <= 0) tryPlayerAttack();
     if (P.volley) {
@@ -1987,6 +2192,7 @@ function screenToWorld(clientX, clientY) {
 function handleWorldTap(clientX, clientY) {
   if (P.dead) return;
   if (typeof modalIsOpen === 'function' && modalIsOpen()) return;
+  if (AUTO.on) autoManualOverride(2.2);
   const w = screenToWorld(clientX, clientY);
   // 1) 몬스터 탭 → 타깃 고정(+ 사거리 안이면 한 번 공격)
   let bestM = null, bestD = 1e9;
@@ -2133,6 +2339,7 @@ function setupInput() {
     else if (/^F([1-9]|10)$/.test(ev.code)) useQuick(parseInt(ev.code.slice(1), 10) - 1);
     else if (ev.code === 'KeyB') { if (typeof openBag === 'function') openBag(); }
     else if (ev.code === 'KeyC') { if (typeof toggleChat === 'function') toggleChat(); }
+    else if (ev.code === 'KeyT') toggleAuto();
   });
   window.addEventListener('keyup', (ev) => {
     keys[ev.code] = false;

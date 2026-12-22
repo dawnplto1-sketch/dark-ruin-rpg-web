@@ -480,3 +480,25 @@ h1,h2,h3,p{ margin:0; }
 .tf-state.on{ color:#9fe0a8; }
 .tf-state.lock{ color:#ff9a8a; }
 @media (min-width:560px){ .tf-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+
+/* ---------------- 자동 사냥 토글 ---------------- */
+.auto-btn{ grid-column:1/-1; height:40px; display:flex; align-items:center; justify-content:center; gap:6px; border-color:#7c8f66; color:#e6efd6; background:linear-gradient(180deg,#33402d,#1b2317); font-size:12px; }
+.auto-btn .auto-dot{ width:9px; height:9px; border-radius:50%; background:#6a6050; border:1px solid #8a8272; display:inline-block; }
+.auto-btn.wait{ border-color:#8a9a7a; color:#dfe8cf; background:linear-gradient(180deg,#33402d,#1b2317); box-shadow:none; animation:none; }
+.auto-btn.wait .auto-dot{ background:#a8c08a; box-shadow:0 0 5px #a8c08a; }
+.auto-btn.on{ border-color:#f0cf80; color:#fff6dc; background:linear-gradient(180deg,#5a6428,#2b3415); box-shadow:0 0 12px rgba(235,205,110,.55), inset 0 0 8px rgba(255,230,140,.22); animation:autoGlow 1.8s ease-in-out infinite; }
+.auto-btn.on .auto-dot{ background:#ffe27a; border-color:#fff2b8; box-shadow:0 0 7px #ffe27a; }
+@keyframes autoGlow{ 0%,100%{ box-shadow:0 0 8px rgba(230,200,110,.42), inset 0 0 6px rgba(255,225,140,.18); } 50%{ box-shadow:0 0 17px rgba(245,220,120,.8), inset 0 0 10px rgba(255,238,165,.34); } }
+.auto-badge{ position:absolute; z-index:15; left:50%; top:calc(env(safe-area-inset-top,0px) + 8px); transform:translateX(-50%); padding:4px 10px; border-radius:999px; font-family:Galmuri11, sans-serif; font-size:10.5px; letter-spacing:.3px; white-space:nowrap; pointer-events:none; border:1px solid #a8863a; color:#fff3cf; background:rgba(24,20,12,.88); box-shadow:0 0 10px rgba(230,190,90,.35); }
+.auto-badge.on{ border-color:#e6c86a; color:#fff6d8; background:linear-gradient(180deg, rgba(66,62,24,.92), rgba(24,24,12,.9)); box-shadow:0 0 12px rgba(235,205,105,.5); }
+.auto-badge.wait{ border-color:#8a9a7a; color:#e4edcf; background:rgba(20,26,18,.86); box-shadow:none; }
+.auto-badge.pause{ border-color:#8a7a5a; color:#e8dcc0; background:rgba(30,24,18,.86); box-shadow:none; }
+@media (min-width:760px){ .auto-badge{ left:calc(50% + 152px); transform:none; top:calc(env(safe-area-inset-top,0px) + 12px); } }
+
+/* ---------------- 상점 강화 주문서 ×1/×10 · 고등급 라벨 발광 ---------------- */
+.shop-buy-group{ display:flex; gap:4px; flex:0 0 auto; }
+.shop-buy-qty{ min-width:42px; padding:5px 7px; font-size:11px; }
+.rar-epic{ text-shadow:0 0 7px rgba(192,132,252,.85), 0 0 2px rgba(192,132,252,.7); }
+.rar-legendary{ text-shadow:0 0 8px rgba(251,191,36,.9), 0 0 2px rgba(251,146,60,.85); }
+.rar-mythic{ text-shadow:0 0 9px rgba(251,113,133,.95), 0 0 3px rgba(255,180,200,.9); letter-spacing:.2px; }
+.shop-eq-name{ display:block; font-family:Galmuri11, sans-serif; font-weight:400; font-size:12.5px; }

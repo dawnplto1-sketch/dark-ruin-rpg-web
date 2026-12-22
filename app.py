@@ -318,6 +318,18 @@ def system_post():
             text = "%s님이 성터의 군주를 처치했습니다!" % nick
         else:
             text = "%s님이 %s%s 처치했습니다!" % (nick, boss, "을" if has_batchim(boss) else "를")
+    elif t == "rare_drop":
+        rar = str(data.get("rar") or "")
+        item = clean(data.get("item"), 28) or "장비"
+        rlabel = {"epic": "영웅", "legendary": "전설", "mythic": "신화"}.get(rar)
+        if not rlabel:
+            return jsonify(ok=False, error="알 수 없는 등급"), 400
+        if rar == "mythic":
+            text = "%s님이 [신화] %s 획득! 전설을 뛰어넘은 대박이 터졌습니다!" % (nick, item)
+        elif rar == "legendary":
+            text = "%s님이 [전설] %s 획득! 강력한 전설 장비가 나왔습니다!" % (nick, item)
+        else:
+            text = "%s님이 [영웅] %s 획득!" % (nick, item)
     else:
         return jsonify(ok=False, error="알 수 없는 이벤트"), 400
     conn = get_db()

@@ -983,6 +983,28 @@ function drawLootIcon(ctx, l, px, py) {
   const bob = l.fly ? 0 : Math.sin(l.t * 3 + l.id) * 2.2;
   const lift = Math.max(0, l.z || 0) * 0.42;
   const y = py - 6 + bob - lift;
+  // 고등급(영웅·전설·신화) 장비 드롭 빛기둥
+  if (l.kind === 'equip') {
+    const rId = ITEM_BASE[l.item.base].rar;
+    if (rId === 'epic' || rId === 'legendary' || rId === 'mythic') {
+      const rc = RARITY[rId].color;
+      const ph = (Math.sin((l.t || 0) * 4 + l.id) + 1) * 0.5;
+      const H = rId === 'mythic' ? 84 : rId === 'legendary' ? 70 : 54;
+      const w = rId === 'mythic' ? 15 : 12;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(0, py - H, 0, py + 4);
+      g.addColorStop(0, hexA(rc, 0));
+      g.addColorStop(0.55, hexA(rc, 0.16 + ph * 0.08));
+      g.addColorStop(1, hexA(rc, 0.42 + ph * 0.14));
+      ctx.fillStyle = g;
+      ctx.fillRect(px - w / 2, py - H, w, H + 4);
+      ctx.fillStyle = hexA(rc, 0.30 + ph * 0.12);
+      ctx.fillRect(px - w / 4, py - H, w / 2, H + 4);
+      ell(ctx, px, py + 2, w * 0.9, w * 0.42, hexA(rc, 0.35 + ph * 0.15));
+      ctx.restore();
+    }
+  }
   // 자석처럼 플레이어 쪽으로 끌려오는 궤적
   if (l.fly) {
     const [plx, ply] = project(P.fx, P.fy);
@@ -1040,6 +1062,7 @@ function drawLootIcon(ctx, l, px, py) {
     ctx.font = '10px Galmuri11, Pretendard, sans-serif'; ctx.textAlign = 'center';
     const tw = ctx.measureText(nm).width;
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px - tw / 2 - 3, y - 30, tw + 6, 13);
+    if (ITEM_BASE[l.item.base].rar === 'epic' || ITEM_BASE[l.item.base].rar === 'legendary' || ITEM_BASE[l.item.base].rar === 'mythic') { ctx.shadowColor = rar.color; ctx.shadowBlur = 8; }
     ctx.fillStyle = rar.color; ctx.fillText(nm, px, y - 19);
     ctx.restore();
   }

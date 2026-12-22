@@ -75,6 +75,7 @@
         <button id="btnChat" class="hud-btn">채팅<i id="chatDot" class="dot hidden"></i></button>
         <button id="btnSound" class="hud-btn">소리</button>
         <button id="btnRegion" class="hud-btn region-btn" type="button">지역 이동</button>
+        <button id="btnAuto" class="hud-btn auto-btn" type="button" aria-pressed="false" title="자동 사냥 켜기/끄기 (T)"><span class="auto-dot" aria-hidden="true"></span><span id="autoBtnTxt">자동 OFF</span></button>
         <button id="btnNewGame" class="hud-btn new-game-btn" type="button">새 게임</button>
       </div>
     </div>
@@ -107,6 +108,9 @@
 
     <!-- 월드 좌표 상호작용 버튼 -->
     <button id="interactBtn" class="hidden"></button>
+
+    <!-- 자동 사냥 상태 배지 -->
+    <div id="autoBadge" class="auto-badge hidden" role="status" aria-live="polite"></div>
 
     <!-- 좌하단 가상 조이스틱 -->
     <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>

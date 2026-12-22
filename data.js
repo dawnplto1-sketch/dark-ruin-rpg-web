@@ -373,50 +373,74 @@ const WEAPON_BASES = {
   knight: [
     { id: 'k1', name: '낡은 철검', rar: 'normal', atk: 4, w: 8, cls: 'knight' },
     { id: 'k2', name: '강철 대검', rar: 'advanced', atk: 9, w: 11, cls: 'knight' },
-    { id: 'k3', name: '성기사의 검', rar: 'rare', atk: 15, w: 13, crit: 0.03, cls: 'knight' }
+    { id: 'k3', name: '성기사의 검', rar: 'rare', atk: 15, w: 13, crit: 0.03, cls: 'knight' },
+    { id: 'k4', name: '심연의 대검', rar: 'epic', atk: 26, str: 3, crit: 0.05, cls: 'knight' },
+    { id: 'k5', name: '용혈의 성검', rar: 'legendary', atk: 40, str: 5, hp: 40, crit: 0.08, cls: 'knight' },
+    { id: 'k6', name: '제왕의 파괴검', rar: 'mythic', atk: 58, str: 8, dex: 3, crit: 0.12, cls: 'knight' }
   ],
   elf: [
     { id: 'e1', name: '낡은 단궁', rar: 'normal', atk: 4, w: 6, cls: 'elf' },
     { id: 'e2', name: '사냥꾼의 장궁', rar: 'advanced', atk: 8, w: 8, crit: 0.03, cls: 'elf' },
-    { id: 'e3', name: '달빛 장궁', rar: 'rare', atk: 14, w: 10, crit: 0.05, cls: 'elf' }
+    { id: 'e3', name: '달빛 장궁', rar: 'rare', atk: 14, w: 10, crit: 0.05, cls: 'elf' },
+    { id: 'e4', name: '서리빛 장궁', rar: 'epic', atk: 24, dex: 3, crit: 0.07, cls: 'elf' },
+    { id: 'e5', name: '성좌의 활', rar: 'legendary', atk: 38, dex: 5, mp: 40, crit: 0.10, cls: 'elf' },
+    { id: 'e6', name: '창공의 신궁', rar: 'mythic', atk: 55, dex: 8, crit: 0.14, cls: 'elf' }
   ],
   mage: [
     { id: 'm1', name: '수정 지팡이', rar: 'normal', atk: 5, mp: 10, w: 6, cls: 'mage' },
     { id: 'm2', name: '화염 지팡이', rar: 'advanced', atk: 9, mp: 20, w: 8, cls: 'mage' },
-    { id: 'm3', name: '현자의 지팡이', rar: 'rare', atk: 15, mp: 35, w: 9, cls: 'mage' }
+    { id: 'm3', name: '현자의 지팡이', rar: 'rare', atk: 15, mp: 35, w: 9, cls: 'mage' },
+    { id: 'm4', name: '공허의 지팡이', rar: 'epic', atk: 26, mp: 45, int: 3, crit: 0.04, cls: 'mage' },
+    { id: 'm5', name: '별빛의 대지팡이', rar: 'legendary', atk: 41, mp: 70, int: 5, crit: 0.06, cls: 'mage' },
+    { id: 'm6', name: '태초의 마도서 지팡이', rar: 'mythic', atk: 60, mp: 100, int: 8, wis: 3, crit: 0.09, cls: 'mage' }
   ]
 };
 const ARMOR_BASES = [
   { id: 'a1', name: '낡은 가죽 갑옷', rar: 'normal', def: 2, hp: 12, w: 10, cls: 'any' },
   { id: 'a2', name: '사슬 갑옷', rar: 'advanced', def: 5, hp: 28, w: 16, cls: 'any' },
-  { id: 'a3', name: '룬 강철 갑옷', rar: 'rare', def: 9, hp: 55, w: 22, cls: 'any' }
+  { id: 'a3', name: '룬 강철 갑옷', rar: 'rare', def: 9, hp: 55, w: 22, cls: 'any' },
+  { id: 'a4', name: '심연 수호자 갑옷', rar: 'epic', def: 15, hp: 95, con: 2, mr: 5, cls: 'any' },
+  { id: 'a5', name: '용린 성갑옷', rar: 'legendary', def: 23, hp: 150, con: 4, mr: 10, cls: 'any' },
+  { id: 'a6', name: '제왕의 흑금 갑주', rar: 'mythic', def: 33, hp: 230, con: 6, str: 3, mr: 15, cls: 'any' }
 ];
 /* ---------- 방어구·장신구 확장 (티셔츠 / 장갑 / 망토 / 반지 / 목걸이) ---------- */
 const SHIRT_BASES = [
   { id: 't1', name: '낡은 면 티', rar: 'normal', def: 1, hp: 6, cls: 'any' },
   { id: 't2', name: '단련된 가죽 티', rar: 'advanced', def: 2, hp: 16, con: 1, cls: 'any' },
-  { id: 't3', name: '성터 수호의 티', rar: 'rare', def: 4, hp: 32, mp: 10, con: 2, cls: 'any' }
+  { id: 't3', name: '성터 수호의 티', rar: 'rare', def: 4, hp: 32, mp: 10, con: 2, cls: 'any' },
+  { id: 't4', name: '영웅의 비단 티', rar: 'epic', def: 6, hp: 48, mp: 18, con: 2, str: 1, cls: 'any' },
+  { id: 't5', name: '전설의 황금 티', rar: 'legendary', def: 10, hp: 80, mp: 30, con: 3, dex: 2, crit: 0.02, cls: 'any' },
+  { id: 't6', name: '신화의 성직 티', rar: 'mythic', def: 15, hp: 125, mp: 50, con: 5, str: 2, int: 2, crit: 0.04, cls: 'any' }
 ];
 const GLOVES_BASES = [
   { id: 'g1', name: '가죽 장갑', rar: 'normal', def: 1, atk: 1, cls: 'any' },
   { id: 'g2', name: '힘의 장갑', rar: 'advanced', def: 2, atk: 2, str: 2, cls: 'any' },
-  { id: 'g3', name: '명중의 장갑', rar: 'rare', def: 3, atk: 4, dex: 2, crit: 0.02, cls: 'any' }
+  { id: 'g3', name: '명중의 장갑', rar: 'rare', def: 3, atk: 4, dex: 2, crit: 0.02, cls: 'any' },
+  { id: 'g4', name: '심연의 강철 장갑', rar: 'epic', def: 5, atk: 6, str: 2, crit: 0.02, cls: 'any' },
+  { id: 'g5', name: '용화의 장갑', rar: 'legendary', def: 8, atk: 10, str: 4, dex: 2, crit: 0.04, cls: 'any' }
 ];
 const CLOAK_BASES = [
   { id: 'c1', name: '낡은 망토', rar: 'normal', def: 1, hp: 5, mp: 5, cls: 'any' },
   { id: 'c2', name: '보호의 망토', rar: 'advanced', def: 3, hp: 14, mp: 10, cls: 'any' },
-  { id: 'c3', name: '마법 저항 망토', rar: 'rare', def: 4, mr: 12, mp: 20, wis: 1, cls: 'any' }
+  { id: 'c3', name: '마법 저항 망토', rar: 'rare', def: 4, mr: 12, mp: 20, wis: 1, cls: 'any' },
+  { id: 'c4', name: '공허의 망토', rar: 'epic', def: 6, mr: 8, hp: 20, mp: 28, wis: 2, cls: 'any' },
+  { id: 'c5', name: '성좌의 망토', rar: 'legendary', def: 10, mr: 16, hp: 40, mp: 50, wis: 4, crit: 0.05, cls: 'any' }
 ];
 const RING_BASES = [
   { id: 'r1', name: '구리 반지', rar: 'normal', def: 1, hp: 8, cls: 'any' },
   { id: 'r2', name: '변신의 반지', rar: 'advanced', def: 1, dex: 2, mp: 12, cls: 'any' },
-  { id: 'r3', name: '붉은 기사 반지', rar: 'rare', def: 2, str: 2, hp: 20, crit: 0.03, cls: 'any' }
+  { id: 'r3', name: '붉은 기사 반지', rar: 'rare', def: 2, str: 2, hp: 20, crit: 0.03, cls: 'any' },
+  { id: 'r4', name: '심연의 인장 반지', rar: 'epic', def: 3, str: 3, hp: 30, crit: 0.03, cls: 'any' },
+  { id: 'r5', name: '용혈의 반지', rar: 'legendary', def: 5, atk: 6, str: 5, hp: 50, crit: 0.06, cls: 'any' },
+  { id: 'r6', name: '제왕의 서약 반지', rar: 'mythic', def: 8, atk: 12, str: 7, dex: 5, int: 5, hp: 80, crit: 0.10, cls: 'any' }
 ];
 const AMULET_BASES = [
   { id: 'n1', name: '은 목걸이', rar: 'normal', def: 1, mp: 8, cls: 'any' },
   { id: 'n2', name: '힘의 목걸이', rar: 'advanced', def: 1, str: 2, hp: 10, cls: 'any' },
   { id: 'n3', name: '지혜의 목걸이', rar: 'advanced', def: 1, int: 2, mp: 25, cls: 'any' },
-  { id: 'n4', name: '민첩의 목걸이', rar: 'advanced', def: 1, dex: 2, crit: 0.02, cls: 'any' }
+  { id: 'n4', name: '민첩의 목걸이', rar: 'advanced', def: 1, dex: 2, crit: 0.02, cls: 'any' },
+  { id: 'n5', name: '공허의 성물', rar: 'epic', def: 3, int: 3, wis: 2, mp: 45, crit: 0.03, cls: 'any' },
+  { id: 'n6', name: '성좌의 성물', rar: 'legendary', def: 5, int: 6, wis: 4, mp: 80, crit: 0.05, mr: 8, cls: 'any' }
 ];
 const EXTRA_BASE_GROUPS = [
   ['shirt', SHIRT_BASES], ['gloves', GLOVES_BASES], ['cloak', CLOAK_BASES], ['ring', RING_BASES], ['amulet', AMULET_BASES]
@@ -451,8 +475,13 @@ function basesOfKind(kind) {
 const RARITY = {
   normal: { name: '일반', color: '#d8cdb8', sell: 25 },
   advanced: { name: '고급', color: '#7db4e8', sell: 85 },
-  rare: { name: '희귀', color: '#f0b84a', sell: 230 }
+  rare: { name: '희귀', color: '#f0b84a', sell: 230 },
+  epic: { name: '영웅', color: '#c084fc', sell: 650 },
+  legendary: { name: '전설', color: '#fbbf24', sell: 1800 },
+  mythic: { name: '신화', color: '#fb7185', sell: 5200 }
 };
+const RARITY_ORDER = ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'];
+const HIGH_RARITIES = ['epic', 'legendary', 'mythic'];
 const MAX_ENH = 9;
 const ENH_SAFE = { weapon: 6, armor: 4 };
 /* +1..안전선: 100% 성공. 안전선 초과: 실패 시 장비 증발 */
@@ -571,8 +600,11 @@ const SHOP_ITEMS = [
   { kind: 'potion', key: 'meat', price: 35 },
   { kind: 'scroll', key: 'return', price: 120 },
   { kind: 'scroll', key: 'teleport', price: 90 },
-  { kind: 'scroll', key: 'transform', price: 450 }
+  { kind: 'scroll', key: 'transform', price: 450 },
+  { kind: 'scroll', key: 'weapon', price: 380 },
+  { kind: 'scroll', key: 'armor', price: 300 }
 ];
+const SHOP_BULK_SCROLL_KEYS = { weapon: 1, armor: 1 };
 
 /* ---------- 몬스터 ---------- */
 const MONSTERS = {

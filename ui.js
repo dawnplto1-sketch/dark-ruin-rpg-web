@@ -226,10 +226,41 @@ function uiOnPlayStart() {
   updateSoundBtn();
   uiRenderLog();
   if (typeof applyNickToHud === 'function') applyNickToHud();
+  uiUpdateAutoButton(true);
   uiUpdateHud(true);
+}
+let lastAutoUi = '';
+function uiUpdateAutoButton(force) {
+  const on = (typeof AUTO !== 'undefined') && AUTO.on;
+  const paused = on && (typeof modalIsOpen === 'function') && modalIsOpen();
+  const waiting = on && !paused && !!(zone && zone.safe);
+  const key = on ? (paused ? 'p' : waiting ? 'w' : 'h') : 'off';
+  if (!force && key === lastAutoUi) return;
+  lastAutoUi = key;
+  const b = $('btnAuto');
+  if (b) {
+    b.classList.toggle('on', on);
+    b.classList.toggle('wait', waiting);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const t = $('autoBtnTxt'); if (t) t.textContent = on ? '자동 ON' : '자동 OFF';
+  }
+  const badge = $('autoBadge');
+  if (badge) {
+    if (!on) {
+      badge.classList.add('hidden');
+      badge.classList.remove('on', 'wait', 'pause');
+    } else {
+      badge.classList.remove('hidden');
+      badge.classList.toggle('on', !waiting && !paused);
+      badge.classList.toggle('wait', waiting);
+      badge.classList.toggle('pause', paused);
+      badge.textContent = paused ? '자동 사냥 일시정지' : waiting ? '자동 대기 중 · 사냥터에서 출발' : '자동 사냥 중';
+    }
+  }
 }
 function uiOnTravel() {
   updateHudHeight();
+  uiUpdateAutoButton(true);
   uiUpdateHud(true);
 }
 function updateSoundBtn() {
@@ -248,6 +279,7 @@ let hudAcc = 0, miniAcc = 0, buffAcc = 0, lastBuffText = '';
 let lastInteractKey = null;
 function uiFrame(dt) {
   if (!zone || !P) return;
+  uiUpdateAutoButton(false);
   // 배너
   if (bannerTimer > 0) {
     bannerTimer -= dt;
@@ -411,6 +443,7 @@ function iconFor(kind, key) {
   return wrap;
 }
 function rarityColor(item) { return RARITY[ITEM_BASE[item.base].rar].color; }
+function rarityClass(rar) { return (rar === 'epic' || rar === 'legendary' || rar === 'mythic') ? ('rar-' + rar) : ''; }
 
 /* ---------- 가방 ---------- */
 let bagSel = null;       // {item, equipped}
@@ -434,17 +467,23 @@ function buildBulkSellBlock() {
     const total = sumOf(list);
     const mode = BULK_SELL_MODES[bulkSellConfirm];
     const rareN = list.filter(it => ITEM_BASE[it.base].rar === 'rare').length;
+    const epicN = list.filter(it => ITEM_BASE[it.base].rar === 'epic').length;
+    const legN = list.filter(it => ITEM_BASE[it.base].rar === 'legendary').length;
+    const mythN = list.filter(it => ITEM_BASE[it.base].rar === 'mythic').length;
+    const hiN = epicN + legN + mythN;
     const enhN = list.filter(it => (it.enh || 0) > 0).length;
     const info = el('div', 'bulk-info');
     info.appendChild(el('b', null, `「${mode.label}」 — 미장착 장비 ${list.length}개 · 총 ${fmt(total)}G를 판매할까요?`));
     if (bulkSellConfirm === 'all') {
       const w = el('div');
-      if (rareN || enhN) { w.appendChild(document.createTextNode(`포함: 희귀 ${rareN}개 · 강화(+1 이상) ${enhN}개. `)); w.appendChild(el('b', null, '희귀·강화 장비도 함께 팝니다.')); }
-      else w.textContent = '희귀·강화 장비는 포함되지 않았습니다.';
+      if (rareN || hiN || enhN) {
+        w.appendChild(document.createTextNode(`포함: 희귀 ${rareN}개 · 영웅 ${epicN}개 · 전설 ${legN}개 · 신화 ${mythN}개 · 강화(+1 이상) ${enhN}개. `));
+        w.appendChild(el('b', null, '희귀·영웅·전설·신화·강화 장비도 함께 팝니다.'));
+      } else w.textContent = '희귀·영웅·전설·신화·강화 장비는 포함되지 않았습니다.';
       info.appendChild(w);
     } else {
       const w = el('div');
-      w.textContent = '장착 중인 장비와 강화(+1 이상)·희귀 장비는 판매하지 않습니다.';
+      w.textContent = '장착 중인 장비와 강화(+1 이상)·희귀·영웅·전설·신화 장비는 판매하지 않습니다.';
       info.appendChild(w);
     }
     info.appendChild(el('div', null, '장착 중인 장비는 어떤 경우에도 판매되지 않습니다.'));
@@ -463,9 +502,11 @@ function buildBulkSellBlock() {
   }
   const info = el('div', 'bulk-info');
   const enhProtected = S.inventory.filter(it => (it.enh || 0) > 0).length;
+  const invRarN = (r) => S.inventory.filter(it => ITEM_BASE[it.base].rar === r).length;
   info.appendChild(el('b', null, '미장착 장비 일괄 판매'));
   info.appendChild(el('div', null, `일반(+0) ${sets.normal.length}개 ${fmt(sumOf(sets.normal))}G · 일반+고급(+0) ${sets.normal_advanced.length}개 ${fmt(sumOf(sets.normal_advanced))}G · 미장착 전체 ${sets.all.length}개 ${fmt(sumOf(sets.all))}G`));
-  info.appendChild(el('div', null, `장착 중인 장비 8슬롯은 제외됩니다.${enhProtected ? ` 강화된 장비(+1 이상) ${enhProtected}개는 일반/고급 일괄 판매에서 보호됩니다.` : ''}`));
+  info.appendChild(el('div', null, `장착 중인 장비 8슬롯은 제외됩니다. 일반/고급 일괄 판매는 강화(+1 이상)·희귀·영웅·전설·신화 장비를 모두 보호합니다.${enhProtected ? ` (강화된 장비 ${enhProtected}개)` : ''}`));
+  info.appendChild(el('div', null, `보호 중인 고등급 장비 — 희귀 ${invRarN('rare')} · 영웅 ${invRarN('epic')} · 전설 ${invRarN('legendary')} · 신화 ${invRarN('mythic')}`));
   box.appendChild(info);
   const acts = el('div', 'bulk-actions');
   const mk = (mode, label, cls) => {
@@ -484,7 +525,15 @@ function buildBulkSellBlock() {
 function itemStatsLine(item) {
   const b = ITEM_BASE[item.base];
   const enh = item.enh || 0;
-  if (b.kind === 'weapon') return `공격력 +${b.atk + enh * 2}${b.mp ? ` · 최대 MP +${b.mp}` : ''}${b.crit ? ` · 치명타 +${Math.round(b.crit * 100)}%` : ''}`;
+  if (b.kind === 'weapon') {
+    const parts = [`공격력 +${b.atk + enh * 2}`];
+    if (b.mp) parts.push(`최대 MP +${b.mp}`);
+    if (b.crit) parts.push(`치명타 +${Math.round(b.crit * 100)}%`);
+    for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) if (b[k]) parts.push(`${STAT_LABEL[k]} +${b[k]}`);
+    if (b.hp) parts.push(`최대 HP +${b.hp}`);
+    if (b.mr) parts.push(`마법 저항 +${b.mr}%`);
+    return parts.join(' · ');
+  }
   const parts = [];
   const def = (b.def || 0) + enh; if (def) parts.push(`방어력 +${def}`);
   const hp = (b.hp || 0) + enh * 4; if (hp) parts.push(`최대 HP +${hp}`);
@@ -510,7 +559,7 @@ function buildBagBody(body) {
     const slot = el('div', 'equip-slot' + (it ? '' : ' empty'));
     slot.appendChild(el('span', 'es-kind', label));
     if (it) {
-      const nm = el('span', 'es-name', itemName(it)); nm.style.color = rarityColor(it); slot.appendChild(nm);
+      const nm = el('span', 'es-name ' + rarityClass(ITEM_BASE[it.base].rar), itemName(it)); nm.style.color = rarityColor(it); slot.appendChild(nm);
       slot.appendChild(el('span', 'es-stat', itemStatsLine(it)));
       if (bagSel && bagSel.equipped && bagSel.item.uid === it.uid) slot.classList.add('sel');
       slot.addEventListener('click', () => { bagSel = { item: it, equipped: true, slot: slotKey }; bagDiscard = null; bagScrollToDetail = true; refreshModal(); sfx('ui'); });
@@ -534,7 +583,7 @@ function buildBagBody(body) {
     const ico = el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑');
     row.appendChild(ico);
     const meta = el('span', 'inv-meta');
-    const nm = el('span', 'inv-name', itemName(it)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
+    const nm = el('span', 'inv-name ' + rarityClass(b.rar), itemName(it)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
     const st = el('span', 'inv-sub', `${RARITY[b.rar].name} · ${b.kind === 'weapon' ? (CLASSES[it.cls] ? CLASSES[it.cls].name : '') + ' 전용' : '공용'} · ${itemStatsLine(it)}`);
     meta.appendChild(st);
     row.appendChild(meta);
@@ -548,7 +597,7 @@ function buildBagBody(body) {
   if (bagSel && (bagSel.equipped || S.inventory.indexOf(bagSel.item) >= 0)) {
     const it = bagSel.item; const b = ITEM_BASE[it.base]; const rar = RARITY[b.rar];
     const box = el('div', 'detail-box');
-    const nm = el('span', 'detail-name', itemName(it)); nm.style.color = rar.color; box.appendChild(nm);
+    const nm = el('span', 'detail-name ' + rarityClass(b.rar), itemName(it)); nm.style.color = rar.color; box.appendChild(nm);
     box.appendChild(el('span', 'detail-rar', `${rar.name} · ${KIND_NAMES[b.kind] || '방어구'}${b.kind === 'weapon' && it.cls && it.cls !== S.cls ? ' (다른 직업 전용)' : ''}`));
     const stats = el('div', 'detail-stats');
     stats.appendChild(el('div', null, itemStatsLine(it)));
@@ -740,10 +789,23 @@ function buildShopBody(body) {
     nm.appendChild(el('span', null, def.desc));
     row.appendChild(nm);
     row.appendChild(el('span', 'shop-price', si.price + 'G'));
-    const buy = el('button', 'btn small shop-buy', '구매');
-    buy.disabled = S.gold < si.price;
-    buy.addEventListener('click', () => { if (buyItem(si.kind, si.key, si.price)) refreshModal(); });
-    row.appendChild(buy);
+    if (si.kind === 'scroll' && typeof SHOP_BULK_SCROLL_KEYS !== 'undefined' && SHOP_BULK_SCROLL_KEYS[si.key]) {
+      const bw = el('span', 'shop-buy-group');
+      for (const qty of [1, 10]) {
+        const qb = el('button', 'btn small shop-buy shop-buy-qty', '×' + qty);
+        qb.type = 'button';
+        qb.dataset.buyKey = si.key; qb.dataset.buyQty = String(qty);
+        qb.disabled = S.gold < si.price * qty;
+        qb.addEventListener('click', () => { if (buyItem(si.kind, si.key, si.price, qty)) refreshModal(); });
+        bw.appendChild(qb);
+      }
+      row.appendChild(bw);
+    } else {
+      const buy = el('button', 'btn small shop-buy', '구매');
+      buy.disabled = S.gold < si.price;
+      buy.addEventListener('click', () => { if (buyItem(si.kind, si.key, si.price)) refreshModal(); });
+      row.appendChild(buy);
+    }
     list.appendChild(row);
   }
   body.appendChild(list);
@@ -757,7 +819,7 @@ function buildShopBody(body) {
     const row = el('div', 'shop-row');
     const ico = el('span', 'shop-ico'); ico.appendChild(el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑')); row.appendChild(ico);
     const nm = el('span', 'shop-name');
-    const nmB = el('b', null, b.name); nmB.style.color = RARITY[b.rar].color; nm.appendChild(nmB);
+    const nmB = el('b', 'shop-eq-name ' + rarityClass(b.rar), b.name); nmB.style.color = RARITY[b.rar].color; nm.appendChild(nmB);
     nm.appendChild(el('span', null, `${RARITY[b.rar].name} · ${itemStatsLine({ base: se.base, enh: 0 })}`));
     row.appendChild(nm);
     row.appendChild(el('span', 'shop-price', se.price + 'G'));
@@ -782,7 +844,7 @@ function buildShopBody(body) {
       body.appendChild(row);
     }
   }
-  body.appendChild(el('div', 'help-text', '강화 주문서는 대장장이에게 가져가세요.'));
+  body.appendChild(el('div', 'help-text', '강화 주문서는 대장장이에게 가져가세요. 무기·방어구 강화 주문서는 ×1 / ×10으로 한 번에 살 수 있습니다.'));
 }
 
 /* ---------- 대장장이 ---------- */
@@ -860,7 +922,7 @@ function buildSmithBody(body) {
     const row = el('button', 'smith-item' + (smithState.selUid === item.uid ? ' sel' : ''));
     row.appendChild(el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑'));
     const meta = el('span', 'inv-meta');
-    const nm = el('span', 'inv-name', itemName(item)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
+    const nm = el('span', 'inv-name ' + rarityClass(b.rar), itemName(item)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
     meta.appendChild(el('span', 'inv-sub', itemStatsLine(item)));
     row.appendChild(meta);
     const tag = el('span', 'tag', eq ? '장착 중' : (KIND_NAMES[b.kind] || '방어구'));
@@ -1345,6 +1407,8 @@ function resetToTitleForNewGame() {
   S.weapon = null; S.armor = null; S.shirt = null; S.gloves = null; S.cloak = null; S.ring1 = null; S.ring2 = null; S.amulet = null; S.inventory = [];
   S.stats = null; S.statPoints = 0; S.satiety = 100; S.alignment = 0;
   S.bossKills = 0; S.bestZone = 0; S.sound = true; S.kills = 0;
+  if (typeof AUTO !== 'undefined') { AUTO.on = false; AUTO.target = null; AUTO.moving = false; AUTO.manualT = 0; AUTO.stuckT = 0; AUTO.slideT = 0; AUTO.waitLogged = false; }
+  if (typeof uiUpdateAutoButton === 'function') uiUpdateAutoButton(true);
   P.cls = 'knight'; P.dead = false; P.hp = 1; P.mp = 1; P.fx = 15; P.fy = 15;
   P.vx = 0; P.vy = 0; P.atkT = 0; P.chain = 0; P.comboT = 0; P.attackAnim = null;
   P.dodgeT = 0; P.potionCd = 0; P.hurtFlash = 0; P.target = null; P.moveDest = null; P.path = null;
@@ -1401,6 +1465,8 @@ function uiBoot() {
   $('btnRevive').addEventListener('click', () => { sfx('ui'); reviveInTown(); });
   $('btnBag').addEventListener('click', () => openBag());
   $('btnStats').addEventListener('click', () => openStats());
+  const autoBtn = $('btnAuto');
+  if (autoBtn) autoBtn.addEventListener('click', () => { audioInit(); toggleAuto(); });
   const cp = $('charPanel');
   if (cp) {
     const openRename = () => { if (typeof openRenameModal === 'function') openRenameModal(); };
