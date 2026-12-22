@@ -303,9 +303,9 @@ const CONSUMABLES = {
   red: { name: '빨간 물약', short: '빨간', w: 1.5, heal: 0.35, color: '#c33a34', desc: 'HP 35% 회복' },
   orange: { name: '주황 물약', short: '주황', w: 3.5, heal: 0.65, color: '#e08a2e', desc: 'HP 65% 회복' },
   blue: { name: '파란 물약', short: '파란', w: 1.5, mp: 0.5, color: '#3f6fb8', desc: 'MP 50% 회복' },
-  haste: { name: '가속 물약', short: '가속', w: 2, buff: 'haste', dur: 20, color: '#d8b24a', desc: '20초간 이동·공격속도 증가' },
-  move_haste: { name: '이동 가속 물약', short: '이동가속', w: 2, buff: 'moveHaste', dur: 60, color: '#3fbf8a', desc: '60초간 이동 속도 +35%' },
-  atk_haste: { name: '공격 가속 물약', short: '공격가속', w: 2, buff: 'atkHaste', dur: 60, color: '#d04a9a', desc: '60초간 공격 속도 +35%' },
+  haste: { name: '가속 물약', short: '가속', w: 2, buff: 'haste', dur: 3600, color: '#d8b24a', desc: '1시간(60분)간 이동·공격속도 증가' },
+  move_haste: { name: '이동 가속 물약', short: '이동가속', w: 2, buff: 'moveHaste', dur: 3600, color: '#3fbf8a', desc: '1시간(60분)간 이동 속도 +35%' },
+  atk_haste: { name: '공격 가속 물약', short: '공격가속', w: 2, buff: 'atkHaste', dur: 3600, color: '#d04a9a', desc: '1시간(60분)간 공격 속도 +35%' },
   meat: { name: '구운 고기', short: '고기', w: 2.5, satiety: 35, color: '#b06a3c', desc: '포만감 35% 회복' }
 };
 const SCROLLS = {
@@ -413,73 +413,100 @@ function mset(m, x, y, c) { if (x >= 0 && y >= 0 && x < m.w && y < m.h) m.g[y][x
 function mget(m, x, y) { if (x < 0 || y < 0 || x >= m.w || y >= m.h) return '#'; return m.g[y][x]; }
 
 function buildTown() {
-  const m = makeMap(30, 24, '.');
+  // 회색 마을 48×42 (기존 30×24에서 가로 1.6배·세로 1.75배, 면적 약 2.8배)
+  // 중앙 광장(샘터·NPC 3명·허수아비 3기)은 가까이 유지하고, 바깥쪽에 산책로와 여유 공간을 넓게 둔다
+  const W = 48, H = 42;
+  const m = makeMap(W, H, '.');
   // 바깥 성벽
-  mrect(m, 0, 0, 30, 1, '#'); mrect(m, 0, 23, 30, 1, '#');
-  mrect(m, 0, 0, 1, 24, '#'); mrect(m, 29, 0, 1, 24, '#');
-  // 석재 광장
-  mrect(m, 11, 9, 8, 5, '=');
-  // 길
-  mrect(m, 1, 11, 28, 2, ',');
-  mrect(m, 14, 1, 2, 22, ',');
-  mrect(m, 11, 9, 8, 5, '='); // 광장 다시 덮기
-  // 내부 장애물(분수·집·천막·대장간·화로·나무)은 모두 제거 — 바깥 성벽 테두리만 남긴다
+  mrect(m, 0, 0, W, 1, '#'); mrect(m, 0, H - 1, W, 1, '#');
+  mrect(m, 0, 0, 1, H, '#'); mrect(m, W - 1, 0, 1, H, '#');
+  // 산책로: 바깥쪽 한 바퀴 도는 길 (위 9행 / 아래 33행 / 서쪽 6열 / 동쪽 42열)
+  mrect(m, 4, 9, 41, 1, ',');
+  mrect(m, 4, 33, 41, 1, ',');
+  mrect(m, 6, 9, 1, 25, ',');
+  mrect(m, 42, 9, 1, 25, ',');
+  // 길: 동서 대로(y 19~20), 남북 대로(x 23~24, 북문까지)
+  mrect(m, 1, 19, W - 2, 2, ',');
+  mrect(m, 23, 1, 2, H - 2, ',');
+  // 석재 광장 (중앙)
+  mrect(m, 20, 18, 8, 5, '=');
+  mrect(m, 20, 18, 8, 5, '='); // 길 위에 광장 다시 덮기
+  // 바깥쪽 키 큰 풀 군락(배경 타일, 통행 가능)
+  const tufts = [[3, 3, 3, 5], [9, 3, 5, 4], [30, 3, 5, 4], [39, 3, 5, 5],
+    [3, 11, 3, 6], [9, 12, 5, 3], [33, 12, 6, 3], [37, 21, 4, 4],
+    [3, 25, 3, 6], [9, 25, 5, 4], [32, 25, 5, 4], [37, 25, 4, 4],
+    [3, 35, 4, 4], [10, 35, 6, 4], [20, 35, 7, 4], [32, 35, 6, 4], [40, 35, 4, 4]];
+  for (const [x, y, w, h] of tufts) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (mget(m, i, j) === '.') mset(m, i, j, ';');
   // 마을 포탈 (북문) 2x2
-  mrect(m, 14, 2, 2, 2, 'P');
+  mrect(m, 23, 2, 2, 2, 'P');
   return {
     id: 'town', name: '회색 마을', short: '회색 마을', sub: '안전지대', theme: 'town', safe: true,
-    amb: 0.30, fog: false, w: 30, h: 24, grid: m.g,
+    amb: 0.30, fog: false, w: W, h: H, grid: m.g,
     portals: [
-      { id: 'p_meadow', fx: 15, fy: 3, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' }
+      { id: 'p_meadow', fx: 24, fy: 3, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' }
     ],
     npcs: [
-      { id: 'merchant', name: '잡화상인', sprite: 'merchant', fx: 8.9, fy: 10.5, label: '잡화상인과 대화' },
-      { id: 'smith', name: '대장장이', sprite: 'smith', fx: 21.1, fy: 10.5, label: '대장장이와 대화' },
-      { id: 'guard', name: '경비병', sprite: 'guard', fx: 16.9, fy: 6.1, label: '경비병과 대화' }
+      { id: 'merchant', name: '잡화상인', sprite: 'merchant', fx: 17.9, fy: 19.4, label: '잡화상인과 대화' },
+      { id: 'smith', name: '대장장이', sprite: 'smith', fx: 30.1, fy: 19.4, label: '대장장이와 대화' },
+      { id: 'guard', name: '경비병', sprite: 'guard', fx: 25.9, fy: 15.1, label: '경비병과 대화' }
     ],
     scarecrows: [
-      { id: 'sc1', fx: 9.5, fy: 16.5 }, { id: 'sc2', fx: 11.6, fy: 15.9 }, { id: 'sc3', fx: 10.5, fy: 18.4 }
+      { id: 'sc1', fx: 16.5, fy: 27.5 }, { id: 'sc2', fx: 19.4, fy: 26.8 }, { id: 'sc3', fx: 17.6, fy: 30.2 }
     ],
     spawns: [], boss: null,
-    entry: { fx: 15, fy: 15 },
+    entry: { fx: 24, fy: 24 },
     // 회복 샘터: 장애물·오브젝트 없이 바닥 물빛 연출만 남긴다(game.js 회복 판정용 좌표)
-    fountain: { fx: 15, fy: 11 }
+    fountain: { fx: 24, fy: 20 }
   };
 }
 
 function buildMeadow() {
-  const m = makeMap(36, 28, '.');
+  // 안개 초원 64×54 (기존 36×28에서 가로 1.78배·세로 1.93배, 면적 약 3.4배)
+  const W = 64, H = 54;
+  const m = makeMap(W, H, '.');
   // 테두리: 나무·바위 (한 칸 두께)
-  for (let x = 0; x < 36; x++) { mset(m, x, 0, 'T'); mset(m, x, 27, 'T'); }
-  for (let y = 0; y < 28; y++) { mset(m, 0, y, 'T'); mset(m, 35, y, 'T'); }
-  for (let i = 2; i < 34; i += 3) { mset(m, i, 0, 'R'); mset(m, i, 27, 'R'); }
-  for (let i = 2; i < 26; i += 3) { mset(m, 0, i, 'R'); mset(m, 35, i, 'R'); }
+  for (let x = 0; x < W; x++) { mset(m, x, 0, 'T'); mset(m, x, H - 1, 'T'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, 'T'); mset(m, W - 1, y, 'T'); }
+  for (let i = 2; i < W - 2; i += 3) { mset(m, i, 0, 'R'); mset(m, i, H - 1, 'R'); }
+  for (let i = 2; i < H - 2; i += 3) { mset(m, 0, i, 'R'); mset(m, W - 1, i, 'R'); }
   // 내부 장애물(연못·나무·바위)은 모두 제거 — 테두리 경계와 바닥 연출만 남긴다
-  // 흙길: 남서 포탈 → 중앙 → 동쪽 던전 입구
-  mrect(m, 6, 24, 10, 1, ','); mrect(m, 15, 15, 1, 10, ','); mrect(m, 15, 15, 13, 1, ',');
-  mrect(m, 27, 10, 1, 6, ','); mrect(m, 27, 9, 3, 1, ',');
+  // 흙길: 남서 포탈 → 동쪽 → 북쪽 → 동쪽 → 북쪽 → 던전 입구
+  mrect(m, 10, 48, 22, 1, ',');
+  mrect(m, 30, 30, 1, 19, ',');
+  mrect(m, 30, 30, 22, 1, ',');
+  mrect(m, 50, 14, 1, 17, ',');
+  mrect(m, 50, 14, 5, 1, ',');
+  mrect(m, 54, 7, 1, 8, ',');
   // 키 큰 풀 군락
-  const tufts = [[8,9,4,3],[20,19,5,3],[6,15,3,4],[22,11,4,2],[12,20,4,3],[30,18,3,4],[12,4,4,3],[18,6,3,2]];
+  const tufts = [[6, 30, 4, 3], [12, 10, 5, 3], [26, 6, 4, 3], [40, 4, 5, 3], [56, 20, 4, 4],
+    [6, 38, 3, 4], [20, 38, 5, 3], [38, 38, 4, 3], [44, 24, 4, 3], [14, 20, 4, 3],
+    [22, 14, 5, 2], [44, 44, 4, 3], [8, 6, 4, 3], [36, 20, 4, 2], [26, 20, 3, 3], [10, 40, 4, 3]];
   for (const [x, y, w, h] of tufts) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (mget(m, i, j) === '.') mset(m, i, j, ';');
   // 포탈: 마을 귀환 (2x2 남서) / 던전 1층 입구 (2x2 북동)
-  mrect(m, 4, 23, 2, 2, 'P');
-  mrect(m, 28, 3, 2, 2, 'P');
+  mrect(m, 8, 47, 2, 2, 'P');
+  mrect(m, 54, 5, 2, 2, 'P');
   return {
     id: 'meadow', name: '안개 초원', short: '안개 초원', sub: '초원 필드', theme: 'meadow', safe: false,
-    amb: 0.42, fog: true, w: 36, h: 28, grid: m.g,
+    amb: 0.42, fog: true, w: W, h: H, grid: m.g,
     portals: [
-      { id: 'p_town', fx: 5, fy: 24, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
-      { id: 'p_d1', fx: 29, fy: 4, target: 'dungeon1', label: '해골 묘실 1층으로 내려가기', r: 1.05, color: '#9a7fd0' }
+      { id: 'p_town', fx: 9, fy: 48, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
+      { id: 'p_d1', fx: 55, fy: 6, target: 'dungeon1', label: '해골 묘실 1층으로 내려가기', r: 1.05, color: '#9a7fd0' }
     ],
     npcs: [], scarecrows: [], boss: null,
-    entry: { fx: 6.2, fy: 24 },
-    entryFrom: { dungeon1: { fx: 27.4, fy: 5.2 }, town: { fx: 6.2, fy: 24 } },
+    entry: { fx: 10.2, fy: 48 },
+    entryFrom: { dungeon1: { fx: 53.4, fy: 7.2 }, town: { fx: 10.2, fy: 48 } },
     spawns: [
-      { fx: 10, fy: 21, type: 'slime' }, { fx: 14, fy: 19, type: 'slime' }, { fx: 9, fy: 12, type: 'slime' },
-      { fx: 19, fy: 10, type: 'slime' }, { fx: 22, fy: 23, type: 'slime' }, { fx: 30, fy: 9, type: 'slime' },
-      { fx: 17, fy: 18, type: 'dog' }, { fx: 12, fy: 11, type: 'dog' }, { fx: 25, fy: 14, type: 'dog' },
-      { fx: 30, fy: 20, type: 'dog' }, { fx: 21, fy: 15, type: 'dog' },
-      { fx: 25, fy: 24, type: 'hobgoblin' }, { fx: 31, fy: 12, type: 'hobgoblin' }, { fx: 20, fy: 5, type: 'hobgoblin' }
+      { fx: 13, fy: 44, type: 'slime' }, { fx: 18, fy: 42, type: 'slime' }, { fx: 22, fy: 45, type: 'slime' },
+      { fx: 11, fy: 34, type: 'slime' }, { fx: 24, fy: 35, type: 'slime' }, { fx: 17, fy: 28, type: 'slime' },
+      { fx: 38, fy: 45, type: 'slime' }, { fx: 33, fy: 41, type: 'slime' }, { fx: 46, fy: 40, type: 'slime' },
+      { fx: 27, fy: 44, type: 'slime' }, { fx: 58, fy: 42, type: 'slime' },
+      { fx: 14, fy: 24, type: 'dog' }, { fx: 22, fy: 20, type: 'dog' }, { fx: 34, fy: 24, type: 'dog' },
+      { fx: 40, fy: 18, type: 'dog' }, { fx: 44, fy: 34, type: 'dog' }, { fx: 52, fy: 40, type: 'dog' },
+      { fx: 58, fy: 30, type: 'dog' }, { fx: 48, fy: 44, type: 'dog' }, { fx: 36, fy: 48, type: 'dog' },
+      { fx: 8, fy: 28, type: 'dog' },
+      { fx: 30, fy: 14, type: 'hobgoblin' }, { fx: 38, fy: 10, type: 'hobgoblin' }, { fx: 46, fy: 8, type: 'hobgoblin' },
+      { fx: 58, fy: 14, type: 'hobgoblin' }, { fx: 52, fy: 20, type: 'hobgoblin' }, { fx: 20, fy: 10, type: 'hobgoblin' },
+      { fx: 10, fy: 18, type: 'hobgoblin' }
     ]
   };
 }
@@ -495,66 +522,81 @@ function floorDecorTile(x, y) {
 }
 
 function buildDungeon1() {
+  // 해골 묘실 1층 62×52 (기존 34×28에서 가로 1.82배·세로 1.86배, 면적 약 3.4배)
   // 내부 벽·기둥·화로·관 없이 사방이 트인 석재 바닥 — 바깥 테두리 벽만 남긴다
-  const m = makeMap(34, 28, '=');
-  for (let x = 0; x < 34; x++) { mset(m, x, 0, '#'); mset(m, x, 27, '#'); }
-  for (let y = 0; y < 28; y++) { mset(m, 0, y, '#'); mset(m, 33, y, '#'); }
-  for (let y = 1; y < 27; y++) for (let x = 1; x < 33; x++) mset(m, x, y, floorDecorTile(x, y));
-  // 기존 석실 바닥 문양(배경 연출)은 그대로 유지
-  mrect(m, 16, 23, 4, 2, 'c');
-  mrect(m, 14, 12, 6, 3, 'c'); mset(m, 13, 11, 'm'); mset(m, 20, 15, 'm'); mset(m, 12, 15, 'm');
-  mset(m, 3, 12, 'm'); mset(m, 5, 14, 'c'); mset(m, 29, 11, 'c'); mset(m, 14, 3, 'c'); mset(m, 19, 3, 'c');
-  // 포탈: 입구 귀환 (2x2), 동쪽 계단 → 던전 2층 (2x2)
-  mrect(m, 17, 24, 2, 2, 'P'); // cols 17-18 rows 24-25
-  mrect(m, 30, 13, 2, 2, 'P'); // cols 30-31 rows 13-14
+  const W = 62, H = 52;
+  const m = makeMap(W, H, '=');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, '#'); mset(m, x, H - 1, '#'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, '#'); mset(m, W - 1, y, '#'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) mset(m, x, y, floorDecorTile(x, y));
+  // 석실 바닥 문양(배경 연출, 통행 가능)
+  mrect(m, 29, 43, 6, 3, 'c');
+  mrect(m, 26, 22, 10, 5, 'c'); mset(m, 24, 20, 'm'); mset(m, 36, 27, 'm'); mset(m, 22, 27, 'm');
+  mset(m, 5, 22, 'm'); mset(m, 9, 26, 'c'); mset(m, 52, 20, 'c'); mset(m, 26, 5, 'c'); mset(m, 35, 5, 'c');
+  for (const [x, y, w, h] of [[44, 40, 5, 3], [8, 40, 5, 3], [44, 8, 5, 3], [14, 32, 4, 2], [48, 30, 4, 2], [12, 12, 4, 3]]) mrect(m, x, y, w, h, 'c');
+  for (const [x, y] of [[18, 40], [42, 22], [30, 30], [10, 34], [50, 46], [38, 14]]) mset(m, x, y, 'm');
+  // 포탈: 입구 귀환 (2x2 남쪽 중앙), 동쪽 계단 → 던전 2층 (2x2 동쪽)
+  mrect(m, 30, 46, 2, 2, 'P'); // cols 30-31 rows 46-47 → center (31,47)
+  mrect(m, 57, 25, 2, 2, 'P'); // cols 57-58 rows 25-26 → center (58,26)
   return {
     id: 'dungeon1', name: '해골 묘실', short: '해골 묘실 1층', sub: '지하 던전 1층', theme: 'dungeon1', safe: false,
-    amb: 0.66, fog: false, w: 34, h: 28, grid: m.g, indoor: true,
+    amb: 0.66, fog: false, w: W, h: H, grid: m.g, indoor: true,
     portals: [
-      { id: 'p_town', fx: 18, fy: 25, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
-      { id: 'p_d2', fx: 31, fy: 14, target: 'dungeon2', label: '검은 성터 2층으로 내려가기', r: 1.05, color: '#d06a5a' },
-      { id: 'p_meadow', fx: 18, fy: 25, target: 'meadow', label: '안개 초원으로 돌아가기', r: 0.01, color: '#6fb07a', hidden: true }
+      { id: 'p_town', fx: 31, fy: 47, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
+      { id: 'p_d2', fx: 58, fy: 26, target: 'dungeon2', label: '검은 성터 2층으로 내려가기', r: 1.05, color: '#d06a5a' },
+      { id: 'p_meadow', fx: 31, fy: 47, target: 'meadow', label: '안개 초원으로 돌아가기', r: 0.01, color: '#6fb07a', hidden: true }
     ],
     npcs: [], scarecrows: [], boss: null,
-    entry: { fx: 18, fy: 23.4 },
-    entryFrom: { dungeon2: { fx: 29.8, fy: 14.5 }, town: { fx: 18, fy: 23.4 }, meadow: { fx: 18, fy: 23.4 } },
+    entry: { fx: 31, fy: 45.4 },
+    entryFrom: { dungeon2: { fx: 56.8, fy: 26.5 }, town: { fx: 31, fy: 45.4 }, meadow: { fx: 31, fy: 45.4 } },
     spawns: [
-      { fx: 17, fy: 14, type: 'skeleton' }, { fx: 19, fy: 12, type: 'skeleton' }, { fx: 15, fy: 13.4, type: 'skeleton' },
-      { fx: 18.5, fy: 19, type: 'skeleton' },
-      { fx: 4, fy: 14.4, type: 'skeleton' }, { fx: 5, fy: 13.2, type: 'archer' },
-      { fx: 15, fy: 3.6, type: 'archer' }, { fx: 18, fy: 3.2, type: 'ghost' }, { fx: 16.5, fy: 4.6, type: 'ghost' },
-      { fx: 29.4, fy: 12, type: 'skeleton' }, { fx: 30, fy: 11.2, type: 'archer' }, { fx: 31.6, fy: 12.2, type: 'ghost' }
+      { fx: 30, fy: 36, type: 'skeleton' }, { fx: 33, fy: 34, type: 'skeleton' }, { fx: 27, fy: 35, type: 'skeleton' },
+      { fx: 32, fy: 42, type: 'skeleton' }, { fx: 12, fy: 34, type: 'skeleton' }, { fx: 16, fy: 30, type: 'skeleton' },
+      { fx: 40, fy: 38, type: 'skeleton' }, { fx: 46, fy: 42, type: 'skeleton' }, { fx: 20, fy: 16, type: 'skeleton' },
+      { fx: 44, fy: 18, type: 'skeleton' }, { fx: 30, fy: 12, type: 'skeleton' },
+      { fx: 8, fy: 34, type: 'archer' }, { fx: 10, fy: 26, type: 'archer' }, { fx: 26, fy: 8, type: 'archer' },
+      { fx: 38, fy: 8, type: 'archer' }, { fx: 52, fy: 24, type: 'archer' }, { fx: 54, fy: 30, type: 'archer' },
+      { fx: 14, fy: 44, type: 'archer' }, { fx: 48, fy: 14, type: 'archer' },
+      { fx: 34, fy: 6, type: 'ghost' }, { fx: 40, fy: 12, type: 'ghost' }, { fx: 10, fy: 12, type: 'ghost' },
+      { fx: 22, fy: 44, type: 'ghost' }, { fx: 52, fy: 44, type: 'ghost' }, { fx: 44, fy: 26, type: 'ghost' },
+      { fx: 24, fy: 26, type: 'ghost' }
     ]
   };
 }
 
 function buildDungeon2() {
+  // 검은 성터 2층 68×56 (기존 36×30에서 가로 1.89배·세로 1.87배, 면적 약 3.5배)
   // 내부 벽·기둥·화로·관 없이 사방이 트인 석재 바닥 — 바깥 테두리 벽만 남긴다
-  const m = makeMap(36, 30, '=');
-  for (let x = 0; x < 36; x++) { mset(m, x, 0, '#'); mset(m, x, 29, '#'); }
-  for (let y = 0; y < 30; y++) { mset(m, 0, y, '#'); mset(m, 35, y, '#'); }
-  for (let y = 1; y < 29; y++) for (let x = 1; x < 35; x++) mset(m, x, y, floorDecorTile(x, y));
-  // 아레나·방 바닥 균열·이끼(배경 연출)는 그대로 유지
-  for (const [x, y, w, h] of [[11, 6, 4, 3], [20, 12, 5, 3], [15, 9, 3, 2], [22, 6, 3, 3], [12, 14, 4, 2]]) mrect(m, x, y, w, h, 'c');
-  for (const [x, y] of [[10, 8], [24, 10], [16, 15], [21, 4], [14, 4], [25, 14], [19, 11]]) mset(m, x, y, 'm');
-  mset(m, 19, 26, 'c'); mset(m, 17, 20, 'm');
-  mset(m, 4, 9, 'c'); mset(m, 6, 13, 'c'); mset(m, 29, 13, 'c'); mset(m, 31, 9, 'c'); mset(m, 31, 11, 'm');
+  const W = 68, H = 56;
+  const m = makeMap(W, H, '=');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, '#'); mset(m, x, H - 1, '#'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, '#'); mset(m, W - 1, y, '#'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) mset(m, x, y, floorDecorTile(x, y));
+  // 아레나·방 바닥 균열·이끼(배경 연출, 통행 가능)
+  for (const [x, y, w, h] of [[20, 11, 7, 5], [37, 22, 9, 5], [28, 17, 5, 4], [41, 11, 5, 5], [22, 26, 7, 4]]) mrect(m, x, y, w, h, 'c');
+  for (const [x, y] of [[18, 15], [44, 18], [30, 28], [39, 7], [26, 7], [46, 26], [35, 20]]) mset(m, x, y, 'm');
+  mset(m, 35, 47, 'c'); mset(m, 31, 37, 'm');
+  mset(m, 7, 17, 'c'); mset(m, 11, 24, 'c'); mset(m, 54, 24, 'c'); mset(m, 57, 17, 'c'); mset(m, 57, 20, 'm');
+  for (const [x, y] of [[10, 44], [58, 44], [14, 10], [52, 34], [24, 48], [44, 48]]) mset(m, x, y, 'c');
   // 포탈: 남쪽 귀환 (2x2)
-  mrect(m, 17, 26, 2, 2, 'P'); // cols 17-18 rows 26-27
+  mrect(m, 33, 50, 2, 2, 'P'); // cols 33-34 rows 50-51 → center (34,51)
   return {
     id: 'dungeon2', name: '검은 성터', short: '검은 성터 2층', sub: '지하 던전 2층 · 보스', theme: 'dungeon2', safe: false,
-    amb: 0.70, fog: false, w: 36, h: 30, grid: m.g, indoor: true,
+    amb: 0.70, fog: false, w: W, h: H, grid: m.g, indoor: true,
     portals: [
-      { id: 'p_town', fx: 18, fy: 27, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
-      { id: 'p_d1', fx: 18, fy: 27, target: 'dungeon1', label: '해골 묘실 1층으로 돌아가기', r: 0.01, color: '#9a7fd0', hidden: true }
+      { id: 'p_town', fx: 34, fy: 51, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
+      { id: 'p_d1', fx: 34, fy: 51, target: 'dungeon1', label: '해골 묘실 1층으로 돌아가기', r: 0.01, color: '#9a7fd0', hidden: true }
     ],
-    npcs: [], scarecrows: [], boss: { fx: 18, fy: 10.5, type: 'boss' },
-    entry: { fx: 18, fy: 26.2 }, entryUp: { fx: 18, fy: 26.6 },
-    entryFrom: { dungeon1: { fx: 18, fy: 26.6 }, town: { fx: 18, fy: 26.2 }, meadow: { fx: 18, fy: 26.6 } },
+    npcs: [], scarecrows: [], boss: { fx: 34, fy: 19, type: 'boss' },
+    entry: { fx: 34, fy: 50.2 }, entryUp: { fx: 34, fy: 50.6 },
+    entryFrom: { dungeon1: { fx: 34, fy: 50.6 }, town: { fx: 34, fy: 50.2 }, meadow: { fx: 34, fy: 50.6 } },
     spawns: [
-      { fx: 5, fy: 10, type: 'orc' }, { fx: 4.4, fy: 13.4, type: 'orc' }, { fx: 30.6, fy: 13.2, type: 'orc' }, { fx: 31.6, fy: 10, type: 'orc' },
-      { fx: 10.4, fy: 7.4, type: 'orc' }, { fx: 25.4, fy: 7.6, type: 'orc' },
-      { fx: 11, fy: 16.4, type: 'bknight' }, { fx: 24.4, fy: 16.4, type: 'bknight' }, { fx: 13.6, fy: 11.2, type: 'bknight' }, { fx: 22.6, fy: 11.4, type: 'bknight' }
+      { fx: 8, fy: 18, type: 'orc' }, { fx: 7, fy: 25, type: 'orc' }, { fx: 58, fy: 25, type: 'orc' }, { fx: 60, fy: 18, type: 'orc' },
+      { fx: 19, fy: 13, type: 'orc' }, { fx: 48, fy: 14, type: 'orc' }, { fx: 12, fy: 38, type: 'orc' }, { fx: 55, fy: 40, type: 'orc' },
+      { fx: 24, fy: 30, type: 'orc' }, { fx: 44, fy: 30, type: 'orc' }, { fx: 16, fy: 44, type: 'orc' }, { fx: 52, fy: 46, type: 'orc' },
+      { fx: 20, fy: 30, type: 'bknight' }, { fx: 46, fy: 30, type: 'bknight' }, { fx: 25, fy: 20, type: 'bknight' }, { fx: 43, fy: 20, type: 'bknight' },
+      { fx: 30, fy: 26, type: 'bknight' }, { fx: 38, fy: 26, type: 'bknight' }, { fx: 14, fy: 16, type: 'bknight' }, { fx: 55, fy: 20, type: 'bknight' },
+      { fx: 26, fy: 42, type: 'bknight' }, { fx: 42, fy: 42, type: 'bknight' }
     ]
   };
 }

@@ -17,19 +17,25 @@ function showModal(title, builder) {
   modalState = { title, builder };
   const t = $('modalTitle'); if (t) t.textContent = title;
   const m = $('modal'); if (m) m.classList.remove('hidden');
+  const body0 = $('modalBody'); if (body0) body0.scrollTop = 0;
   refreshModal();
 }
 function refreshModal() {
   const body = $('modalBody');
   if (!body) return;
+  const keepScroll = body.scrollTop;
   body.textContent = '';
   if (modalState.builder) { try { modalState.builder(body); } catch (e) { body.textContent = '표시할 내용을 불러오지 못했습니다.'; } }
+  // 다시 그려도 보던 위치를 유지한다 — 선택한 항목의 상세/장착 버튼이 화면 밖으로 사라지지 않도록
+  if (keepScroll > 0) body.scrollTop = keepScroll;
 }
 function closeModal() {
   const m = $('modal'); if (m) m.classList.add('hidden');
   modalState = { title: '', builder: null };
   ON.socialOpen = false;
   smithState.animItem = null; smithState.result = null; smithState.confirm = false;
+  smithState.bulkSel = null; smithState.bulkResult = null;
+  bagSel = null; bagDiscard = null; bagScrollToDetail = false; bulkSellConfirm = null;
   if (typeof sfx === 'function') sfx('ui');
 }
 function modalIsOpen() {
@@ -297,9 +303,11 @@ function uiFrame(dt) {
       if (txt !== lastBuffText) {
         lastBuffText = txt;
         chips.textContent = '';
-        if (P.buffs.haste > 0) chips.appendChild(el('span', 'buff-chip haste', `가속 ${Math.ceil(P.buffs.haste)}초`));
-        if (P.buffs.moveHaste > 0) chips.appendChild(el('span', 'buff-chip move-haste', `이동가속 ${Math.ceil(P.buffs.moveHaste)}초`));
-        if (P.buffs.atkHaste > 0) chips.appendChild(el('span', 'buff-chip atk-haste', `공격가속 ${Math.ceil(P.buffs.atkHaste)}초`));
+        const fmtBuff = (sec) => { sec = Math.max(0, Math.ceil(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; };
+        const chip = (cls, text, tip) => { const c = el('span', 'buff-chip ' + cls, text); c.title = tip; chips.appendChild(c); };
+        if (P.buffs.haste > 0) chip('haste', `가속 ${fmtBuff(P.buffs.haste)}`, '가속 물약 · 지속 1시간(60분)');
+        if (P.buffs.moveHaste > 0) chip('move-haste', `이동가속 ${fmtBuff(P.buffs.moveHaste)}`, '이동 가속 물약 · 지속 1시간(60분)');
+        if (P.buffs.atkHaste > 0) chip('atk-haste', `공격가속 ${fmtBuff(P.buffs.atkHaste)}`, '공격 가속 물약 · 지속 1시간(60분)');
         if (P.buffs.transform > 0) chips.appendChild(el('span', 'buff-chip transform', `변신 ${Math.ceil(P.buffs.transform)}초`));
       }
     }
@@ -402,11 +410,71 @@ function rarityColor(item) { return RARITY[ITEM_BASE[item.base].rar].color; }
 /* ---------- 가방 ---------- */
 let bagSel = null;       // {item, equipped}
 let bagDiscard = null;   // uid 확인 대기
+let bagScrollToDetail = false; // 항목 선택 직후 상세/장착 버튼이 보이도록 스크롤
+let bulkSellConfirm = null;     // 일괄 판매 확인 대기 모드
 let bagTab = 'equip';
 function openBag() {
-  bagSel = null; bagDiscard = null; bagTab = 'equip';
+  bagSel = null; bagDiscard = null; bagTab = 'equip'; bagScrollToDetail = false; bulkSellConfirm = null;
   audioInit(); sfx('ui');
   showModal('가방', buildBagBody);
+}
+/* ---------- 대량 팔기 UI (가방·상점 공용) ---------- */
+function buildBulkSellBlock() {
+  const box = el('div', 'bulk-box');
+  const sets = { normal: bulkSellCandidates('normal'), normal_advanced: bulkSellCandidates('normal_advanced'), all: bulkSellCandidates('all') };
+  const sumOf = (arr) => arr.reduce((a, it) => a + sellPrice(it), 0);
+  const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (bulkSellConfirm) {
+    const list = sets[bulkSellConfirm];
+    const total = sumOf(list);
+    const mode = BULK_SELL_MODES[bulkSellConfirm];
+    const rareN = list.filter(it => ITEM_BASE[it.base].rar === 'rare').length;
+    const enhN = list.filter(it => (it.enh || 0) > 0).length;
+    const info = el('div', 'bulk-info');
+    info.appendChild(el('b', null, `「${mode.label}」 — 미장착 장비 ${list.length}개 · 총 ${fmt(total)}G를 판매할까요?`));
+    if (bulkSellConfirm === 'all') {
+      const w = el('div');
+      if (rareN || enhN) { w.appendChild(document.createTextNode(`포함: 희귀 ${rareN}개 · 강화(+1 이상) ${enhN}개. `)); w.appendChild(el('b', null, '희귀·강화 장비도 함께 팝니다.')); }
+      else w.textContent = '희귀·강화 장비는 포함되지 않았습니다.';
+      info.appendChild(w);
+    } else {
+      const w = el('div');
+      w.textContent = '장착 중인 장비와 강화(+1 이상)·희귀 장비는 판매하지 않습니다.';
+      info.appendChild(w);
+    }
+    info.appendChild(el('div', null, '장착 중인 장비는 어떤 경우에도 판매되지 않습니다.'));
+    box.appendChild(info);
+    const row = el('div', 'detail-actions');
+    const no = el('button', 'btn ghost', '취소');
+    no.addEventListener('click', () => { bulkSellConfirm = null; refreshModal(); });
+    const ok = el('button', 'btn danger', `판매하기 (+${fmt(total)}G)`);
+    ok.disabled = !list.length;
+    ok.dataset.bulkSellOk = bulkSellConfirm;
+    ok.addEventListener('click', () => { bulkSellEquip(bulkSellConfirm); bulkSellConfirm = null; bagSel = null; bagDiscard = null; refreshModal(); });
+    row.appendChild(no); row.appendChild(ok);
+    box.appendChild(row);
+    requestAnimationFrame(() => { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { } });
+    return box;
+  }
+  const info = el('div', 'bulk-info');
+  const enhProtected = S.inventory.filter(it => (it.enh || 0) > 0).length;
+  info.appendChild(el('b', null, '미장착 장비 일괄 판매'));
+  info.appendChild(el('div', null, `일반(+0) ${sets.normal.length}개 ${fmt(sumOf(sets.normal))}G · 일반+고급(+0) ${sets.normal_advanced.length}개 ${fmt(sumOf(sets.normal_advanced))}G · 미장착 전체 ${sets.all.length}개 ${fmt(sumOf(sets.all))}G`));
+  info.appendChild(el('div', null, `장착 중인 장비 8슬롯은 제외됩니다.${enhProtected ? ` 강화된 장비(+1 이상) ${enhProtected}개는 일반/고급 일괄 판매에서 보호됩니다.` : ''}`));
+  box.appendChild(info);
+  const acts = el('div', 'bulk-actions');
+  const mk = (mode, label, cls) => {
+    const b = el('button', 'btn small ' + (cls || ''), label);
+    b.disabled = !sets[mode].length;
+    b.dataset.bulkSell = mode;
+    b.addEventListener('click', () => { bulkSellConfirm = mode; refreshModal(); sfx('ui'); });
+    return b;
+  };
+  acts.appendChild(mk('normal', '일반 전부 팔기', 'gold'));
+  acts.appendChild(mk('normal_advanced', '일반+고급 팔기', ''));
+  acts.appendChild(mk('all', '미장착 전체 팔기', 'danger'));
+  box.appendChild(acts);
+  return box;
 }
 function itemStatsLine(item) {
   const b = ITEM_BASE[item.base];
@@ -440,10 +508,10 @@ function buildBagBody(body) {
       const nm = el('span', 'es-name', itemName(it)); nm.style.color = rarityColor(it); slot.appendChild(nm);
       slot.appendChild(el('span', 'es-stat', itemStatsLine(it)));
       if (bagSel && bagSel.equipped && bagSel.item.uid === it.uid) slot.classList.add('sel');
-      slot.addEventListener('click', () => { bagSel = { item: it, equipped: true, slot: slotKey }; bagDiscard = null; refreshModal(); sfx('ui'); });
+      slot.addEventListener('click', () => { bagSel = { item: it, equipped: true, slot: slotKey }; bagDiscard = null; bagScrollToDetail = true; refreshModal(); sfx('ui'); });
     } else {
       slot.appendChild(el('span', 'es-name', '없음')); slot.style.color = '#8a7c64';
-      const mk = el('span', 'es-stat', '장착한 ' + label + '이 없습니다'); slot.appendChild(mk);
+      const mk = el('span', 'es-stat', '장착한 ' + label + josa(label, '이', '가') + ' 없습니다'); slot.appendChild(mk);
     }
     return slot;
   };
@@ -465,12 +533,13 @@ function buildBagBody(body) {
     const st = el('span', 'inv-sub', `${RARITY[b.rar].name} · ${b.kind === 'weapon' ? (CLASSES[it.cls] ? CLASSES[it.cls].name : '') + ' 전용' : '공용'} · ${itemStatsLine(it)}`);
     meta.appendChild(st);
     row.appendChild(meta);
-    row.addEventListener('click', () => { bagSel = { item: it, equipped: false }; bagDiscard = null; refreshModal(); sfx('ui'); });
+    row.addEventListener('click', () => { bagSel = { item: it, equipped: false }; bagDiscard = null; bagScrollToDetail = true; refreshModal(); sfx('ui'); });
     grid.appendChild(row);
   }
   body.appendChild(grid);
 
   // 선택 상세
+  let detailBoxEl = null;
   if (bagSel && (bagSel.equipped || S.inventory.indexOf(bagSel.item) >= 0)) {
     const it = bagSel.item; const b = ITEM_BASE[it.base]; const rar = RARITY[b.rar];
     const box = el('div', 'detail-box');
@@ -538,6 +607,18 @@ function buildBagBody(body) {
     }
     box.appendChild(actions);
     body.appendChild(box);
+    detailBoxEl = box;
+  }
+  // 항목을 고른 직후에는 상세(장착/해제) 버튼이 보이도록 그 상자까지 스크롤한다
+  if (bagScrollToDetail) {
+    bagScrollToDetail = false;
+    if (detailBoxEl) requestAnimationFrame(() => { try { detailBoxEl.scrollIntoView({ block: 'nearest' }); } catch (e) { } });
+  }
+
+  // 미장착 장비 일괄 판매
+  if (S.inventory.length) {
+    body.appendChild(el('div', 'sec-title', '장비 일괄 판매'));
+    body.appendChild(buildBulkSellBlock());
   }
 
   // 소모품/주문서
@@ -635,6 +716,7 @@ function buildStatsBody(body) {
 
 /* ---------- 상점 ---------- */
 function openShop() {
+  bulkSellConfirm = null;
   audioInit(); sfx('ui');
   showModal('잡화상인 · 상점', buildShopBody);
 }
@@ -684,6 +766,7 @@ function buildShopBody(body) {
 
   if (S.inventory.length) {
     body.appendChild(el('div', 'sec-title', '장비 팔기'));
+    body.appendChild(buildBulkSellBlock());
     for (const it of S.inventory) {
       const row = el('div', 'sell-row');
       const nm = el('span', 'inv-name', itemName(it)); nm.style.color = rarityColor(it); row.appendChild(nm);
@@ -698,11 +781,49 @@ function buildShopBody(body) {
 }
 
 /* ---------- 대장장이 ---------- */
-const smithState = { selUid: null, confirm: false, animItem: null, result: null };
+let smithScrollToPanel = false;
+const smithState = { selUid: null, confirm: false, animItem: null, result: null, bulkSel: null, bulkResult: null };
 function openSmith() {
   smithState.selUid = null; smithState.confirm = false; smithState.animItem = null; smithState.result = null;
+  smithState.bulkSel = null; smithState.bulkResult = null; smithScrollToPanel = false;
   audioInit(); sfx('ui');
   showModal('대장장이 · 강화', buildSmithBody);
+}
+function bulkSafePreview() {
+  let items = 0, needW = 0, needA = 0;
+  for (const sl of EQUIP_SLOTS) {
+    const it = S[sl.key]; if (!it) continue;
+    const cat = enhCat(it.kind), cap = ENH_SAFE[cat], cur = it.enh || 0;
+    if (cur >= cap) continue;
+    items++;
+    if (cat === 'weapon') needW += cap - cur; else needA += cap - cur;
+  }
+  const haveW = S.scrolls.weapon || 0, haveA = S.scrolls.armor || 0;
+  return { items, needW, needA, haveW, haveA, canW: Math.min(needW, haveW), canA: Math.min(needA, haveA), canDo: items > 0 && (Math.min(needW, haveW) + Math.min(needA, haveA)) > 0 };
+}
+function buildBulkSafeBox() {
+  const pv = bulkSafePreview();
+  const box = el('div', 'bulk-box');
+  const info = el('div', 'bulk-info');
+  info.appendChild(el('b', null, '장착 장비 안전 강화 일괄'));
+  if (pv.items === 0) info.appendChild(el('div', null, '장착 중인 장비가 모두 안전선(무기 +6 · 방어구·장신구 +4) 이상입니다.'));
+  else {
+    info.appendChild(el('div', null, `안전선 미만 ${pv.items}종 — 필요: 무기 주문서 ${pv.needW}장 · 방어구 주문서 ${pv.needA}장 / 보유: ${pv.haveW}장 · ${pv.haveA}장`));
+    info.appendChild(el('div', null, `한 번에 ${pv.canW + pv.canA}회까지 100% 안전하게 강화합니다.`));
+  }
+  box.appendChild(info);
+  const acts = el('div', 'bulk-actions');
+  const go = el('button', 'btn gold', '장착 장비 안전 강화 일괄');
+  go.id = 'btnBulkSafe';
+  go.disabled = !pv.canDo;
+  go.addEventListener('click', () => {
+    const res = bulkEnhanceToSafeEquipped();
+    smithState.bulkSel = null; smithState.bulkResult = res;
+    refreshModal();
+  });
+  acts.appendChild(go);
+  box.appendChild(acts);
+  return box;
 }
 function findEquipByUid(uid) {
   for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid === uid) return S[sl.key];
@@ -711,6 +832,7 @@ function findEquipByUid(uid) {
 function buildSmithBody(body) {
   if (smithState.animItem) { buildEnhanceAnim(body); return; }
   if (smithState.result) { buildEnhanceResult(body); return; }
+  if (smithState.bulkResult) { buildBulkEnhanceResult(body); return; }
 
   body.appendChild(el('div', 'help-text', '무기는 +6까지 안전(100%)하지만 +7부터 실패 시 증발합니다. 방어구·티·장갑·망토·장신구는 +4까지 안전하고 +5부터 실패 시 증발합니다.'));
   const wSc = S.scrolls.weapon || 0, aSc = S.scrolls.armor || 0;
@@ -719,11 +841,14 @@ function buildSmithBody(body) {
   scRow.textContent = `무기 강화 주문서 ${wSc}장 · 방어구 강화 주문서 ${aSc}장 · 골드 ${S.gold}`;
   body.appendChild(scRow);
 
+  body.appendChild(el('div', 'sec-title', '빠른 일괄 강화'));
+  body.appendChild(buildBulkSafeBox());
+
+  body.appendChild(el('div', 'sec-title', '강화할 장비 선택'));
   const items = [];
   for (const sl of EQUIP_SLOTS) if (S[sl.key]) items.push({ item: S[sl.key], eq: true });
   for (const it of S.inventory) { const b = ITEM_BASE[it.base]; if (b.kind === 'weapon' && it.cls !== S.cls) continue; items.push({ item: it, eq: false }); }
 
-  body.appendChild(el('div', 'sec-title', '강화할 장비 선택'));
   if (!items.length) body.appendChild(el('div', 'muted', '강화할 장비가 없습니다.'));
   for (const { item, eq } of items) {
     const b = ITEM_BASE[item.base];
@@ -735,7 +860,7 @@ function buildSmithBody(body) {
     row.appendChild(meta);
     const tag = el('span', 'tag', eq ? '장착 중' : (KIND_NAMES[b.kind] || '방어구'));
     row.appendChild(tag);
-    row.addEventListener('click', () => { smithState.selUid = item.uid; smithState.confirm = false; refreshModal(); sfx('ui'); });
+    row.addEventListener('click', () => { smithState.selUid = item.uid; smithState.confirm = false; smithScrollToPanel = true; refreshModal(); sfx('ui'); });
     body.appendChild(row);
   }
 
@@ -792,9 +917,108 @@ function buildSmithBody(body) {
         cf.appendChild(row);
         panel.appendChild(cf);
       }
+      // 원클릭 연속 강화: 목표 수치까지 보유 주문서로 자동 시도
+      const cap = ENH_SAFE[scKey];
+      const bbox = el('div', 'bulk-box'); bbox.id = 'smithBulkBox';
+      bbox.appendChild(el('div', 'bulk-info', `연속 강화 — 목표 수치까지 보유 주문서(${SCROLLS[scKey].name} ${scCnt}장)로 자동 시도합니다. +${cap + 1}부터는 실패 시 장비가 증발하고 즉시 중단됩니다.`));
+      const tlist = Array.from(new Set([cap, 3, 5, 6, 7, 8, 9])).filter(t => t > sel.enh && t <= MAX_ENH).sort((x, y) => x - y);
+      if (smithState.bulkSel && smithState.bulkSel.uid === sel.uid && smithState.bulkSel.confirm) {
+        const t = smithState.bulkSel.target;
+        const cf = el('div', 'enh-confirm');
+        const pp = el('p');
+        pp.appendChild(document.createTextNode(`「${itemName(sel)}」을(를) +${t}까지 연속 강화합니다. 보유 주문서 ${scCnt}장. `));
+        pp.appendChild(el('b', null, `+${cap + 1} 이상에서 실패하면 장비가 증발하며 즉시 중단됩니다.`));
+        cf.appendChild(pp);
+        const rr = el('div', 'row');
+        const no2 = el('button', 'btn ghost', '취소');
+        no2.addEventListener('click', () => { smithState.bulkSel = null; refreshModal(); });
+        const ok2 = el('button', 'btn danger', `+${t}까지 강화 시작`); ok2.id = 'btnBulkTargetGo';
+        ok2.addEventListener('click', () => {
+          const res = bulkEnhanceToTarget(sel, t);
+          smithState.bulkSel = null; smithState.bulkResult = res;
+          refreshModal();
+        });
+        rr.appendChild(no2); rr.appendChild(ok2);
+        cf.appendChild(rr);
+        bbox.appendChild(cf);
+        requestAnimationFrame(() => { try { bbox.scrollIntoView({ block: 'nearest' }); } catch (e) { } });
+      } else {
+        const chips = el('div', 'bulk-chips');
+        for (const t of tlist) {
+          const risky = t > cap;
+          const chip = el('button', 'btn small' + (risky ? '' : ' gold'), `+${t}까지`);
+          chip.disabled = scCnt <= 0;
+          chip.dataset.target = t;
+          chip.addEventListener('click', () => {
+            if (scCnt <= 0) { sfx('deny'); return; }
+            if (risky) { smithState.bulkSel = { uid: sel.uid, target: t, confirm: true }; refreshModal(); sfx('ui'); }
+            else { const res = bulkEnhanceToTarget(sel, t); smithState.bulkSel = null; smithState.bulkResult = res; refreshModal(); }
+          });
+          chips.appendChild(chip);
+        }
+        bbox.appendChild(chips);
+      }
+      panel.appendChild(bbox);
       body.appendChild(panel);
+      if (smithScrollToPanel) {
+        smithScrollToPanel = false;
+        requestAnimationFrame(() => { try { panel.scrollIntoView({ block: 'nearest' }); } catch (e) { } });
+      }
     }
   }
+}
+function buildBulkEnhanceResult(body) {
+  const r = smithState.bulkResult;
+  if (!r) { buildSmithBody(body); return; }
+  if (r.type === 'safe') {
+    body.appendChild(el('div', 'sec-title', '장착 장비 안전 강화 일괄 결과'));
+    const box = el('div', 'bulk-result');
+    if (r.steps > 0) {
+      const head = el('div', 'bulk-info'); head.appendChild(el('b', null, `장착 장비 ${r.items.length}종 · ${r.steps}회 안전 강화 완료`)); box.appendChild(head);
+      const tbl = el('table', 'enh-table');
+      for (const it of r.items) {
+        const tr = el('tr'); tr.appendChild(el('td', null, `${it.slot} · ${it.base}`));
+        tr.appendChild(el('td', 'rate-safe', `+${it.from} → +${it.to}`)); tbl.appendChild(tr);
+      }
+      box.appendChild(tbl);
+      box.appendChild(el('div', 'bulk-info', `사용 주문서: 무기 ${r.usedW}장 · 방어구 ${r.usedA}장 → 남은 주문서: 무기 ${S.scrolls.weapon || 0}장 · 방어구 ${S.scrolls.armor || 0}장`));
+      box.appendChild(el('div', 'bulk-info', `공격력 ${r.before.atk} → ${r.after.atk} · AC ${r.before.ac} → ${r.after.ac} · 최대 HP ${r.before.maxHp} → ${r.after.maxHp} · 최대 MP ${r.before.maxMp} → ${r.after.maxMp}`));
+    } else {
+      box.appendChild(el('div', 'bulk-info', '안전 강화할 장비가 없거나 주문서가 부족합니다.'));
+    }
+    if (r.short) {
+      const s = el('div', 'enh-note rate-danger');
+      s.textContent = `${SCROLLS[r.short.scKey].name}가 부족해 「${r.short.name}」(${r.short.slot})${josa(r.short.slot, '은', '는')} ${r.short.need}회 남은 지점에서 멈췄습니다.`;
+      box.appendChild(s);
+    }
+    body.appendChild(box);
+  } else {
+    body.appendChild(el('div', 'sec-title', '연속 강화 결과'));
+    const box = el('div', 'bulk-result');
+    const h = el('div', 'bulk-info');
+    h.appendChild(el('b', null, r.destroyed ? `「${r.baseName}」 증발 — 연속 강화 중단` : `「${r.baseName}」 +${r.finalEnh}${r.reason === 'complete' ? ' 완성!' : ''}`));
+    box.appendChild(h);
+    const tbl = el('table', 'enh-table');
+    const add = (k, v, cls) => { const tr = el('tr'); tr.appendChild(el('td', null, k)); tr.appendChild(el('td', cls || null, v)); tbl.appendChild(tr); };
+    add('목표', `+${r.target}`);
+    add('시도', `${r.attempts}회 시도 · 성공 ${r.successes}회 · 실패 ${r.failures}회`);
+    add('최종', r.destroyed ? '증발' : `+${r.finalEnh}`, r.destroyed ? 'danger' : 'rate-safe');
+    add('사용 주문서', `${r.used}장 (남은 ${r.kind === 'weapon' ? (S.scrolls.weapon || 0) : (S.scrolls.armor || 0)}장)`);
+    box.appendChild(tbl);
+    let why = '';
+    if (r.reason === 'no_scroll') why = '주문서가 부족하여 목표에 도달하기 전에 멈췄습니다.';
+    else if (r.reason === 'destroyed') why = `+${r.from + r.successes + 1} 시도에서 실패하여 장비가 재가 되어 사라졌습니다…`;
+    else if (r.reason === 'max') why = '이미 최대 강화(+9)입니다.';
+    else if (r.reason === 'complete') why = `목표한 +${r.target} 강화를 달성했습니다.`;
+    if (why) box.appendChild(el('div', r.destroyed ? 'enh-note rate-danger' : 'bulk-info', why));
+    box.appendChild(el('div', 'bulk-info', `공격력 ${r.before.atk} → ${r.after.atk} · AC ${r.before.ac} → ${r.after.ac} · 최대 HP ${r.before.maxHp} → ${r.after.maxHp}`));
+    body.appendChild(box);
+  }
+  const row = el('div', 'enh-done-row');
+  const ok = el('button', 'btn gold', '확인'); ok.id = 'btnBulkResultOk';
+  ok.addEventListener('click', () => { smithState.bulkResult = null; refreshModal(); });
+  row.appendChild(ok);
+  body.appendChild(row);
 }
 function buildEnhanceAnim(body) {
   const item = smithState.animItem;

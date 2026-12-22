@@ -310,6 +310,14 @@ function showZoneBanner() {
 function loadZone(zid, fromZid, opts = {}) {
   zone = ZONES[zid];
   S.map = zid;
+  // 맵이 넓어져 바닥 오프스크린 캔버스가 커졌으므로(최대 약 4064×2096) 현재 지역 것만 유지하고 다른 지역 바닥 캔버스는 해제한다
+  for (const k in ZONES) {
+    const oz = ZONES[k];
+    if (oz !== zone && oz.groundCanvas) {
+      try { oz.groundCanvas.width = 0; oz.groundCanvas.height = 0; } catch (e) { }
+      oz.groundCanvas = null;
+    }
+  }
   OX = zone.h * TILE_W / 2 + 48; OY = 32;
   if (!zone.groundCanvas) zone.groundCanvas = buildGroundCanvas(zone);
   OX = zone.h * TILE_W / 2 + 48; OY = 32;
@@ -322,6 +330,12 @@ function loadZone(zid, fromZid, opts = {}) {
   let sp = zone.entry || { fx: zone.w / 2, fy: zone.h / 2 };
   if (!opts.entry && fromZid && zone.entryFrom && zone.entryFrom[fromZid]) sp = zone.entryFrom[fromZid];
   if (opts.entry) sp = opts.entry;
+  // 저장된 진입 좌표가 (좌표계 변경·맵 확장 등으로) 막힌 곳/맵 밖이면 기본 진입 지점으로 안전하게 보정
+  sp = { fx: clamp(numOr(sp.fx, zone.w / 2), 1.5, zone.w - 1.5), fy: clamp(numOr(sp.fy, zone.h / 2), 1.5, zone.h - 1.5) };
+  if (!canStand(sp.fx, sp.fy, 0.26)) {
+    const fb = zone.entry || { fx: zone.w / 2, fy: zone.h / 2 };
+    sp = { fx: clamp(fb.fx, 1.5, zone.w - 1.5), fy: clamp(fb.fy, 1.5, zone.h - 1.5) };
+  }
   P.fx = sp.fx; P.fy = sp.fy; P.vx = 0; P.vy = 0; P.moving = false;
   // 몬스터 스폰
   zone.spawnState = [];
@@ -798,19 +812,19 @@ function usePotion(key) {
     S.potions[key]--; P.buffs.haste = c.dur;
     FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.4, t: 0, dur: 0.45, color: 'rgba(255,215,120,0.9)', lw: 4 });
     sfx('buff'); vib(12);
-    addLog('가속 물약을 마셨습니다. 몸이 가벼워집니다!', '#ffe0a0');
+    addLog('가속 물약을 마셨습니다. 1시간(60분) 동안 몸이 가벼워집니다!', '#ffe0a0');
   } else if (key === 'move_haste') {
     S.potions[key]--; P.buffs.moveHaste = c.dur;
     FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.4, t: 0, dur: 0.45, color: 'rgba(110,240,180,0.9)', fill: 'rgba(70,200,140,0.10)', lw: 4 });
     addFloat(P.fx, P.fy, 1.8, '이동 속도 ▲', '#9ff0c8', 14);
     sfx('buff'); vib(12);
-    addLog('이동 가속 물약을 마셨습니다. 발걸음이 가벼워집니다!', '#9ff0c8');
+    addLog('이동 가속 물약을 마셨습니다. 1시간(60분) 동안 발걸음이 가벼워집니다!', '#9ff0c8');
   } else if (key === 'atk_haste') {
     S.potions[key]--; P.buffs.atkHaste = c.dur;
     FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.4, t: 0, dur: 0.45, color: 'rgba(240,120,220,0.9)', fill: 'rgba(190,80,170,0.10)', lw: 4 });
     addFloat(P.fx, P.fy, 1.8, '공격 속도 ▲', '#f8b0e8', 14);
     sfx('buff'); vib(12);
-    addLog('공격 가속 물약을 마셨습니다. 공격이 빨라집니다!', '#f8b0e8');
+    addLog('공격 가속 물약을 마셨습니다. 1시간(60분) 동안 공격이 빨라집니다!', '#f8b0e8');
   } else if (key === 'meat') {
     if (S.satiety >= 100) { addFloat(P.fx, P.fy, 1.6, '배부릅니다', '#e0c090', 12); return; }
     S.potions[key]--; S.satiety = Math.min(100, S.satiety + c.satiety);
@@ -1152,6 +1166,110 @@ function doEnhance(item) {
   saveAll();
   if (typeof onlineSyncProfile === 'function') { try { onlineSyncProfile(); } catch (e) { } }
   return { ok: true, success, destroyed, target, name: nm, baseName: ITEM_BASE[item.base].name, kind: item.kind, item };
+}
+
+/* ---------- 대량 판매 (미장착 장비 일괄) ---------- */
+/* 장착 중인 8개 슬롯 장비는 어떤 모드에서도 판매 대상에서 제외된다.
+   normal / normal_advanced 모드: 강화(+1 이상) 장비를 보호한다. all 모드: 희귀·강화 포함 미장착 전체(확인 모달에서 안내) */
+const BULK_SELL_MODES = {
+  normal: { label: '일반 전부 팔기', rars: ['normal'], keepEnhanced: true },
+  normal_advanced: { label: '일반+고급 팔기', rars: ['normal', 'advanced'], keepEnhanced: true },
+  all: { label: '미장착 전체 팔기', rars: ['normal', 'advanced', 'rare'], keepEnhanced: false }
+};
+function bulkSellCandidates(mode) {
+  const m = BULK_SELL_MODES[mode];
+  if (!m || !S.inventory) return [];
+  const out = [];
+  for (const it of S.inventory) {
+    const b = ITEM_BASE[it.base];
+    if (!b) continue;
+    if (m.rars.indexOf(b.rar) < 0) continue;
+    if (m.keepEnhanced && (it.enh || 0) > 0) continue;
+    if (equippedSlotOf(it)) continue; // 장착 장비 이중 보호
+    out.push(it);
+  }
+  return out;
+}
+function bulkSellEquip(mode) {
+  const list = bulkSellCandidates(mode);
+  if (!list.length) { addLog('일괄 판매할 장비가 없습니다.', '#d8a080'); sfx('deny'); return { count: 0, gold: 0 }; }
+  const uids = new Set(list.map(it => it.uid));
+  let count = 0, total = 0;
+  for (let i = S.inventory.length - 1; i >= 0; i--) {
+    const it = S.inventory[i];
+    if (!uids.has(it.uid) || equippedSlotOf(it)) continue;
+    total += sellPrice(it);
+    S.inventory.splice(i, 1); count++;
+  }
+  S.gold += total;
+  addLog(`장비 ${count}개 일괄 판매 (+${total}G)`, '#ffd166');
+  sfx('coin'); vib([12, 30, 20]);
+  saveAll();
+  return { count, gold: total };
+}
+
+/* ---------- 대량 강화 (안전 일괄 / 목표까지 연속) ---------- */
+function statSnapshot() { return { atk: ST.atk, ac: ST.ac, maxHp: ST.maxHp, maxMp: ST.maxMp, def: ST.def }; }
+/* 장착 중인 모든 장비 중 안전선 미만(무기 < +6, 방어구·장신구 < +4)을 보유 주문서 한도 내에서 안전선까지 일괄 강화 */
+function bulkEnhanceToSafeEquipped() {
+  const before = statSnapshot();
+  const res = { type: 'safe', items: [], steps: 0, usedW: 0, usedA: 0, short: null, before };
+  for (const sl of EQUIP_SLOTS) {
+    const it = S[sl.key]; if (!it) continue;
+    const cat = enhCat(it.kind), cap = ENH_SAFE[cat];
+    if ((it.enh || 0) >= cap) continue;
+    const cur0 = it.enh || 0;
+    let n = 0;
+    while ((it.enh || 0) < cap) {
+      if ((S.scrolls[cat] || 0) <= 0) {
+        if (!res.short) res.short = { slot: sl.label, name: itemName(it), need: cap - (it.enh || 0), scKey: cat };
+        break;
+      }
+      const r = doEnhance(it);
+      if (!r.ok || !r.success) break;
+      n++; res.steps++;
+      if (cat === 'weapon') res.usedW++; else res.usedA++;
+    }
+    if (n > 0) res.items.push({ slot: sl.label, name: itemName(it), base: ITEM_BASE[it.base].name, from: cur0, to: it.enh, n });
+  }
+  res.after = statSnapshot();
+  if (res.steps > 0) {
+    addLog(`장착 장비 안전 강화 ${res.steps}회 완료 (무기 주문서 ${res.usedW}장 · 방어구 주문서 ${res.usedA}장)`, '#8fb8ff');
+    sfx('enh_ok'); vib([15, 30, 30]);
+    goldFlash = Math.max(goldFlash, 0.4);
+    saveAll();
+  } else sfx('deny');
+  return res;
+}
+/* 선택한 장비를 목표 강화 수치까지 보유 주문서가 있는 한 연속 시도. 실패(증발)·주문서 소진·최대치에서 즉시 중단 */
+function bulkEnhanceToTarget(item, target) {
+  const before = statSnapshot();
+  if (!item) return { type: 'target', name: '', baseName: '', kind: '', target, from: 0, attempts: 0, successes: 0, failures: 0, finalEnh: 0, destroyed: false, reason: 'none', used: 0, before, after: before };
+  const baseName = ITEM_BASE[item.base].name;
+  const from = item.enh || 0;
+  const cat = enhCat(item.kind), cap = ENH_SAFE[cat];
+  const res = { type: 'target', name: itemName(item), baseName, kind: item.kind, target, from, attempts: 0, successes: 0, failures: 0, finalEnh: from, destroyed: false, reason: 'complete', used: 0, before, cap };
+  if (target > MAX_ENH) target = MAX_ENH;
+  res.target = target;
+  for (let guard = 0; guard < 30; guard++) {
+    const cur = item.enh || 0;
+    if (cur >= target) { res.reason = 'complete'; break; }
+    if (cur >= MAX_ENH) { res.reason = 'max'; break; }
+    if ((S.scrolls[cat] || 0) <= 0) { res.reason = 'no_scroll'; break; }
+    const r = doEnhance(item);
+    res.attempts++; res.used++;
+    if (!r.ok) { res.reason = r.reason || 'error'; break; }
+    if (r.success) { res.successes++; res.finalEnh = item.enh; }
+    else { res.failures++; res.destroyed = true; res.finalEnh = cur; res.reason = 'destroyed'; break; }
+  }
+  res.after = statSnapshot();
+  const tail = res.destroyed ? '증발' : ('+' + res.finalEnh);
+  addLog(`연속 강화 「${baseName}」: ${res.attempts}회 시도 · 성공 ${res.successes}회 · 실패 ${res.failures}회 · 최종 ${tail}`, res.destroyed ? '#ff8a7a' : '#8fb8ff');
+  if (res.destroyed) { sfx('enh_destroy'); vib([90, 50, 120]); hurtVig = Math.max(hurtVig, 0.9); }
+  else if (res.successes > 0) { sfx('enh_ok'); vib([15, 30, 30]); goldFlash = Math.max(goldFlash, res.finalEnh >= 7 ? 0.8 : 0.4); }
+  else sfx('deny');
+  saveAll();
+  return res;
 }
 
 /* ---------- 파티클/이펙트 유틸 ---------- */
