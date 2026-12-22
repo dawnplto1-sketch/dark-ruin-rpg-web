@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120e0a">
+<title>검은 성터 연대기</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- ============ 직업 선택 화면 ============ -->
+  <section id="classScreen" class="screen active">
+    <canvas id="titleBg"></canvas>
+    <div class="title-wrap">
+      <header class="title-head">
+        <h1>검은 성터 연대기</h1>
+        <p class="title-sub">손으로 싸우는 클래식 쿼터뷰 다크 판타지 액션 RPG</p>
+        <div class="title-actions"><button id="btnNewGameTitle" class="title-newgame" type="button">새 게임</button></div>
+      </header>
+      <div class="class-cards">
+        <button class="class-card" data-cls="knight">
+          <canvas class="cls-sprite" data-cls="knight" width="96" height="128"></canvas>
+          <div class="cls-info">
+            <div class="cls-top"><span class="cls-name">기사</span><span class="cls-role">근접 · 방패와 검</span></div>
+            <div class="cls-desc">튼튼한 몸으로 전열을 버티며 묵직한 3연타를 휘두릅니다.</div>
+            <div class="cls-skills">검 3연타 · 방패 치기 · 회전 베기</div>
+          </div>
+        </button>
+        <button class="class-card" data-cls="elf">
+          <canvas class="cls-sprite" data-cls="elf" width="96" height="128"></canvas>
+          <div class="cls-info">
+            <div class="cls-top"><span class="cls-name">요정</span><span class="cls-role">원거리 · 활과 카이팅</span></div>
+            <div class="cls-desc">이동하며 화살을 꽂아 넣고 점프 사격으로 거리를 벌립니다.</div>
+            <div class="cls-skills">활 사격 3연타 · 뒤로 점프 사격 · 연사</div>
+          </div>
+        </button>
+        <button class="class-card" data-cls="mage">
+          <canvas class="cls-sprite" data-cls="mage" width="96" height="128"></canvas>
+          <div class="cls-info">
+            <div class="cls-top"><span class="cls-name">마법사</span><span class="cls-role">원거리 · 화염과 서리</span></div>
+            <div class="cls-desc">화염구와 서리 파동으로 거리를 다스리고 치유로 버팁니다.</div>
+            <div class="cls-skills">마법탄 · 화염구 · 서리 파동 · 치유 주문</div>
+          </div>
+        </button>
+      </div>
+      <div class="class-foot">
+        <div class="start-name-row">
+          <label for="startNameInput" class="start-name-label">캐릭터 이름</label>
+          <input id="startNameInput" class="text-in start-name-input" type="text" maxlength="30" value="모험가" placeholder="모험가 (1~12자)" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="캐릭터 이름">
+        </div>
+        <div id="startNameMsg" class="start-name-msg" role="status" aria-live="polite"></div>
+        <p id="clsDesc">직업을 선택하세요.</p>
+        <button id="btnStart" class="btn-primary" disabled>모험 시작</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 게임 화면 ============ -->
+  <section id="gameScreen" class="screen">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 좌상단: 캐릭터명 / 레벨 / 성향 (탭하면 이름 변경 모달) -->
+    <div id="charPanel" role="button" tabindex="0" aria-label="캐릭터 이름 변경" title="이름 변경">
+      <div class="cp-row"><b id="charName">모험가</b><span class="cp-edit" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M11.6 1.9l2.5 2.5-8.4 8.4-3.1.6.6-3.1 8.4-8.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span id="alignPill" class="align-pill">중립</span></div>
+      <div class="cp-row2"><span id="charLv">Lv.1</span><span id="charCls">기사</span></div>
+    </div>
+
+    <!-- 우상단: 미니맵 + 버튼 -->
+    <div id="rightPanel">
+      <div id="minimapWrap"><canvas id="minimap" width="224" height="224"></canvas></div>
+      <div id="hudBtns">
+        <button id="btnBag" class="hud-btn">가방</button>
+        <button id="btnStats" class="hud-btn">스탯<i id="statDot" class="dot hidden"></i></button>
+        <button id="btnChat" class="hud-btn">채팅<i id="chatDot" class="dot hidden"></i></button>
+        <button id="btnSound" class="hud-btn">소리</button>
+        <button id="btnNewGame" class="hud-btn new-game-btn" type="button">새 게임</button>
+      </div>
+    </div>
+
+    <!-- 공동 레이드 위젯 + 온라인 상태 -->
+    <div id="raidWidget">
+      <div class="rw-top"><span id="onlineDot" class="od"></span><span id="onlineChip">연결 확인 중…</span><span id="raidSeason"></span></div>
+      <div class="rw-name" id="raidName">공동 레이드</div>
+      <div class="rw-bar"><i id="raidHpFill"></i></div>
+      <div class="rw-sub"><span id="raidHpTxt"></span><span id="raidPeers"></span></div>
+    </div>
+
+    <!-- 타깃 HP 바 -->
+    <div id="targetBar" class="hidden">
+      <span id="targetName"></span>
+      <div class="tb-gauge"><i id="targetFill"></i></div>
+    </div>
+
+    <!-- 보스 HP 바 -->
+    <div id="bossBar" class="hidden">
+      <div class="bb-top"><b id="bossName">성터의 군주</b><span id="bossPhase">1단계</span></div>
+      <div class="bb-gauge"><i id="bossFill"></i></div>
+    </div>
+
+    <!-- 버프 칩 -->
+    <div id="buffChips"></div>
+
+    <!-- 상단 배너 -->
+    <div id="banner" class="hidden"><b id="bannerTitle"></b><span id="bannerSub"></span></div>
+
+    <!-- 월드 좌표 상호작용 버튼 -->
+    <button id="interactBtn" class="hidden"></button>
+
+    <!-- 좌하단 가상 조이스틱 -->
+    <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+
+    <!-- 우하단 공격/회피/스킬 -->
+    <div id="actionCluster">
+      <button id="btnSkill0" class="skill-btn"><span class="sk-name">방패</span><i class="sk-cd"></i><span class="sk-mp">8</span></button>
+      <button id="btnSkill1" class="skill-btn"><span class="sk-name">회전</span><i class="sk-cd"></i><span class="sk-mp">16</span></button>
+      <button id="btnSkill2" class="skill-btn hidden"><span class="sk-name">치유</span><i class="sk-cd"></i><span class="sk-mp">22</span></button>
+      <button id="btnDodge" class="round-btn dodge"><span>회피</span><i class="st-ring"></i></button>
+      <button id="btnAttack" class="round-btn attack"><span>공격</span></button>
+    </div>
+
+    <!-- 하단 클래식 석재/금속 프레임 HUD -->
+    <div id="classicHud">
+      <div class="ch-gauges">
+        <div class="ch-vital"><span class="lbl hp">HP</span><div class="gauge"><i id="hpFill"></i></div><span class="num" id="hpTxt">150/150</span></div>
+        <div class="ch-vital"><span class="lbl mp">MP</span><div class="gauge"><i id="mpFill"></i></div><span class="num" id="mpTxt">40/40</span></div>
+        <div class="ch-vital"><span class="lbl xp">EXP</span><div class="gauge"><i id="xpFill"></i></div><span class="num" id="xpTxt">0.0%</span></div>
+      </div>
+      <div class="ch-stats">
+        <span class="cs">AC <b id="acTxt">3</b></span>
+        <span class="cs">무게 <span class="gauge sm"><i id="wtFill"></i></span><b id="wtTxt">22%</b></span>
+        <span class="cs">포만감 <span class="gauge sm"><i id="satFill"></i></span><b id="satTxt">100%</b></span>
+        <span class="cs gold"><i class="coin"></i><b id="goldVal">120</b></span>
+        <span class="cs zone" id="zoneName">회색 마을</span>
+      </div>
+      <div class="ch-quick" id="quickBar">
+        <button class="qslot" data-q="0"><span class="q-key">F1</span><span class="q-ico potion" style="--c:#c33a34"></span><span class="q-n" data-n="red">0</span></button>
+        <button class="qslot" data-q="1"><span class="q-key">F2</span><span class="q-ico potion" style="--c:#e08a2e"></span><span class="q-n" data-n="orange">0</span></button>
+        <button class="qslot" data-q="2"><span class="q-key">F3</span><span class="q-ico potion" style="--c:#3f6fb8"></span><span class="q-n" data-n="blue">0</span></button>
+        <button class="qslot" data-q="3"><span class="q-key">F4</span><span class="q-ico potion" style="--c:#d8b24a"></span><span class="q-n" data-n="haste">0</span></button>
+        <button class="qslot" data-q="4"><span class="q-key">F5</span><span class="q-ico scroll" style="--c:#c06a8a"></span><span class="q-n" data-n="transform">0</span></button>
+        <button class="qslot" data-q="5"><span class="q-key">F6</span><span class="q-ico scroll" style="--c:#8a7fd0"></span><span class="q-n" data-n="teleport">0</span></button>
+        <button class="qslot" data-q="6"><span class="q-key">F7</span><span class="q-ico scroll" style="--c:#6fa8e8"></span><span class="q-n" data-n="return">0</span></button>
+        <button class="qslot" data-q="7"><span class="q-key">F8</span><span class="q-ico meat" style="--c:#b06a3c"></span><span class="q-n" data-n="meat">0</span></button>
+        <button class="qslot" data-q="8"><span class="q-key">F9</span><span class="q-ico potion speed-move" style="--c:#3fbf8a"></span><span class="q-n" data-n="move_haste">0</span></button>
+        <button class="qslot" data-q="9"><span class="q-key">F10</span><span class="q-ico potion speed-atk" style="--c:#d04a9a"></span><span class="q-n" data-n="atk_haste">0</span></button>
+      </div>
+      <div class="ch-log"><div id="sysLog"></div></div>
+    </div>
+
+    <!-- 마을 채팅 (비모달 오버레이) -->
+    <div id="chatPanel" class="hidden">
+      <div class="chat-head"><span>마을 채팅</span><span id="chatHeadSub">2.5초마다 새 소식</span><button id="chatClose" aria-label="닫기">✕</button></div>
+      <div id="chatLog"></div>
+      <form id="chatForm" autocomplete="off">
+        <input id="chatInput" type="text" maxlength="120" placeholder="메시지 입력 (최대 120자)">
+        <button type="submit" id="chatSend">전송</button>
+      </form>
+    </div>
+
+    <!-- 사망 오버레이 -->
+    <div id="deathOverlay" class="hidden">
+      <div class="death-box">
+        <h2>쓰러졌습니다</h2>
+        <p id="deathText">경험치를 조금 잃고 회복의 샘터에서 눈을 뜹니다.</p>
+        <button id="btnRevive" class="btn-primary">회복 샘터에서 일어나기</button>
+        <button id="btnNewGameDeath" class="btn ghost death-newgame" type="button">새 게임</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 모달 ============ -->
+  <div id="modal" class="hidden">
+    <div id="modalBackdrop"></div>
+    <div id="modalSheet">
+      <div class="sheet-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="닫기">✕</button></div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+</div>
+
+<script src="data.js"></script>
+<script src="render.js"></script>
+<script src="online.js"></script>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

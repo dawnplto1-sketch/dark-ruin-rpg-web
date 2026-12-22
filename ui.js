@@ -1,0 +1,1048 @@
+'use strict';
+/* ============================================================
+   검은 성터 연대기 — UI (직업 선택 · HUD · 모달 · 상점 · 대장장이 · 가방/스탯)
+   ============================================================ */
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function $(id) { return document.getElementById(id); }
+
+/* ---------- 모달 ---------- */
+let modalState = { title: '', builder: null };
+function showModal(title, builder) {
+  modalState = { title, builder };
+  const t = $('modalTitle'); if (t) t.textContent = title;
+  const m = $('modal'); if (m) m.classList.remove('hidden');
+  refreshModal();
+}
+function refreshModal() {
+  const body = $('modalBody');
+  if (!body) return;
+  body.textContent = '';
+  if (modalState.builder) { try { modalState.builder(body); } catch (e) { body.textContent = '표시할 내용을 불러오지 못했습니다.'; } }
+}
+function closeModal() {
+  const m = $('modal'); if (m) m.classList.add('hidden');
+  modalState = { title: '', builder: null };
+  ON.socialOpen = false;
+  smithState.animItem = null; smithState.result = null; smithState.confirm = false;
+  if (typeof sfx === 'function') sfx('ui');
+}
+function modalIsOpen() {
+  const m = $('modal');
+  return !!m && !m.classList.contains('hidden');
+}
+
+/* ---------- 배너 / 로그 ---------- */
+let bannerTimer = 0;
+function uiShowBanner(title, sub, dur, color) {
+  const b = $('banner'); if (!b) return;
+  const t = $('bannerTitle'), s = $('bannerSub');
+  if (t) { t.textContent = title || ''; t.style.color = color || '#f4e2b8'; }
+  if (s) s.textContent = sub || '';
+  b.classList.remove('hidden');
+  b.classList.add('show');
+  bannerTimer = dur || 2.0;
+}
+function uiRenderLog() {
+  const elLog = $('sysLog'); if (!elLog) return;
+  const last = LOGS.slice(-3);
+  elLog.textContent = '';
+  last.forEach((l, i) => {
+    const d = document.createElement('div');
+    const age = last.length - 1 - i;
+    d.className = 'sys-line' + (age === 2 ? ' oldest' : age === 1 ? ' old' : '');
+    d.style.color = l.color;
+    d.textContent = l.text;
+    elLog.appendChild(d);
+  });
+}
+
+/* ---------- 직업 선택 화면 ---------- */
+let selectedCls = null;
+let titleRaf = false;
+let titleInited = false;
+function initTitleScreen() {
+  if (!titleInited) {
+    titleInited = true;
+    const cards = document.querySelectorAll('.class-card');
+    cards.forEach((card) => {
+      const clsId = card.dataset.cls;
+      const cv = card.querySelector('canvas.cls-sprite');
+      if (cv) drawClassPreview(cv, CLASSES[clsId].sprite);
+      card.addEventListener('click', () => {
+        selectedCls = clsId;
+        cards.forEach(c => c.classList.toggle('selected', c === card));
+        const c = CLASSES[clsId];
+        $('clsDesc').textContent = `${c.name} — ${c.desc} [${c.skills.join(' · ')}]`;
+        $('btnStart').disabled = false;
+        audioInit(); sfx('ui');
+      });
+    });
+    const nameInput = $('startNameInput');
+    if (nameInput) nameInput.addEventListener('input', () => {
+      nameInput.removeAttribute('aria-invalid');
+      const nm = $('startNameMsg'); if (nm) { nm.textContent = ''; nm.className = 'start-name-msg'; }
+    });
+    $('btnStart').addEventListener('click', () => {
+      if (!selectedCls) return;
+      const ni = $('startNameInput'), nm = $('startNameMsg');
+      const cleaned = typeof normalizeNick === 'function' ? normalizeNick(ni ? ni.value : '') : '';
+      const maxLen = typeof NICK_MAX === 'number' ? NICK_MAX : 12;
+      if (cleaned.length > maxLen) {
+        if (nm) { nm.textContent = '이름은 ' + maxLen + '자까지 입력할 수 있습니다. (현재 ' + cleaned.length + '자)'; nm.className = 'start-name-msg err'; }
+        if (ni) { ni.setAttribute('aria-invalid', 'true'); try { ni.focus(); } catch (e) { } }
+        sfx('deny');
+        return;
+      }
+      const nick = cleaned || '모험가';
+      if (typeof setNick === 'function') setNick(nick);
+      if (typeof applyNickToHud === 'function') applyNickToHud();
+      audioInit(); sfx('warhorn');
+      startNewGame(selectedCls);
+      enterGameScreen();
+    });
+  }
+  if (!titleRaf) { titleRaf = true; drawTitleBg(); }
+}
+function drawClassPreview(cv, sprName) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const gr = g.createRadialGradient(W / 2, H * 0.72, 4, W / 2, H * 0.72, W * 0.7);
+  gr.addColorStop(0, 'rgba(150,110,60,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const spr = getSprite(sprName, false);
+  const s = 6;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(spr, W / 2 - spr._w * s / 2, H - spr._h * s - 4, spr._w * s, spr._h * s);
+}
+function drawTitleBg() {
+  const cv = $('titleBg'); if (!cv) return;
+  const g = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1, embers = [];
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = cv.clientWidth || window.innerWidth; H = cv.clientHeight || window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    embers = [];
+    for (let i = 0; i < 34; i++) embers.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.02, vy: -(0.025 + Math.random() * 0.05), r: 0.8 + Math.random() * 2.0, a: 0.25 + Math.random() * 0.55, ph: Math.random() * 6, c: Math.random() < 0.5 ? '#ffb45a' : '#ff8a4a' });
+  }
+  function frame(ts) {
+    const scr = $('classScreen');
+    if (scr && scr.classList.contains('active')) requestAnimationFrame(frame);
+    else { setTimeout(() => { if (scr && scr.classList.contains('active')) requestAnimationFrame(frame); }, 400); return; }
+    if (!W) resize();
+    const t = ts / 1000;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#0f0b09'); gr.addColorStop(0.45, '#1a120e'); gr.addColorStop(0.78, '#2b1a11'); gr.addColorStop(1, '#0d0907');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // 달무리
+    const mg = g.createRadialGradient(W * 0.78, H * 0.16, 0, W * 0.78, H * 0.16, Math.max(W, H) * 0.42);
+    mg.addColorStop(0, 'rgba(232,190,130,0.22)'); mg.addColorStop(1, 'rgba(232,190,130,0)');
+    g.fillStyle = mg; g.fillRect(0, 0, W, H);
+    // 성터 실루엣
+    g.fillStyle = '#090605';
+    const base = H * 0.9;
+    g.beginPath(); g.moveTo(0, H); g.lineTo(0, base);
+    const towers = [[0.06, 0.20, 0.05], [0.13, 0.30, 0.04], [0.22, 0.24, 0.06], [0.30, 0.14, 0.09], [0.70, 0.14, 0.09], [0.78, 0.26, 0.06], [0.86, 0.32, 0.04], [0.94, 0.20, 0.05]];
+    for (const [x, h, w] of towers) {
+      const bx = x * W, bw = w * W, bh = h * H;
+      g.lineTo(bx - bw / 2, base - bh * 0.72);
+      g.lineTo(bx - bw / 2, base - bh);
+      g.lineTo(bx - bw * 0.26, base - bh);
+      g.lineTo(bx - bw * 0.26, base - bh * 1.07);
+      g.lineTo(bx - bw * 0.08, base - bh * 1.07);
+      g.lineTo(bx - bw * 0.08, base - bh);
+      g.lineTo(bx + bw * 0.08, base - bh);
+      g.lineTo(bx + bw * 0.08, base - bh * 1.07);
+      g.lineTo(bx + bw * 0.26, base - bh * 1.07);
+      g.lineTo(bx + bw * 0.26, base - bh);
+      g.lineTo(bx + bw / 2, base - bh);
+      g.lineTo(bx + bw / 2, base - bh * 0.72);
+    }
+    g.lineTo(W, base); g.lineTo(W, H); g.closePath(); g.fill();
+    // 창 불빛
+    for (let i = 0; i < 14; i++) {
+      const x = (0.08 + hash2(i, 3, 11) * 0.84) * W, y = base - (0.05 + hash2(i, 5, 11) * 0.16) * H;
+      const fl = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
+      g.fillStyle = `rgba(255,170,80,${0.25 + fl * 0.45})`;
+      g.fillRect(x, y, 2.5, 3.5);
+    }
+    // 바닥 안개
+    const fg = g.createLinearGradient(0, H * 0.72, 0, H);
+    fg.addColorStop(0, 'rgba(60,44,30,0)'); fg.addColorStop(1, 'rgba(40,28,18,0.5)');
+    g.fillStyle = fg; g.fillRect(0, H * 0.72, W, H * 0.28);
+    // 불티
+    for (const e of embers) {
+      e.x += e.vx * 0.016; e.y += e.vy * 0.016;
+      if (e.y < -0.05) { e.y = 1.05; e.x = Math.random(); }
+      if (e.x < -0.05) e.x = 1.05; if (e.x > 1.05) e.x = -0.05;
+      const px = e.x * W + Math.sin(t * 1.3 + e.ph) * 14, py = e.y * H;
+      const a = e.a * (0.6 + 0.4 * Math.sin(t * 4 + e.ph));
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = e.c; g.globalAlpha = Math.max(0, a);
+      g.fillRect(px - e.r / 2, py - e.r / 2, e.r, e.r);
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    }
+  }
+  window.addEventListener('resize', () => { W = 0; });
+  resize();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 게임 화면 전환 ---------- */
+function enterGameScreen() {
+  $('classScreen').classList.remove('active');
+  $('gameScreen').classList.add('active');
+  resizeCanvas();
+  continueGame();
+  beginPlay();
+}
+function uiOnPlayStart() {
+  // 스킬 버튼 라벨/소모 MP 적용
+  const c = CLASSES[S.cls];
+  for (let i = 0; i < 3; i++) {
+    const btn = $('btnSkill' + i);
+    if (!btn) continue;
+    const info = c.skillInfo[i];
+    if (info) {
+      btn.classList.remove('hidden');
+      btn.querySelector('.sk-name').textContent = c.skillNames[i];
+      btn.querySelector('.sk-mp').textContent = info.mp;
+    } else btn.classList.add('hidden');
+  }
+  updateSoundBtn();
+  uiRenderLog();
+  if (typeof applyNickToHud === 'function') applyNickToHud();
+  uiUpdateHud(true);
+}
+function uiOnTravel() {
+  updateHudHeight();
+  uiUpdateHud(true);
+}
+function updateSoundBtn() {
+  const b = $('btnSound');
+  if (b) { b.textContent = S.sound ? '소리' : '소리✕'; b.style.opacity = S.sound ? '1' : '0.6'; }
+}
+function updateHudHeight() {
+  const hud = $('classicHud');
+  if (!hud) return;
+  const h = hud.offsetHeight || 150;
+  document.documentElement.style.setProperty('--hudH', h + 'px');
+}
+
+/* ---------- 상호작용 버튼 / HUD 프레임 ---------- */
+let hudAcc = 0, miniAcc = 0, buffAcc = 0, lastBuffText = '';
+let lastInteractKey = null;
+function uiFrame(dt) {
+  if (!zone || !P) return;
+  // 배너
+  if (bannerTimer > 0) {
+    bannerTimer -= dt;
+    if (bannerTimer <= 0) { const b = $('banner'); if (b) b.classList.remove('show'); }
+  }
+  // 상호작용 버튼(월드 좌표)
+  const ib = $('interactBtn');
+  if (ib) {
+    if (currentInteract && !P.dead && !modalIsOpen()) {
+      const [px, py] = project(currentInteract.fx, currentInteract.fy);
+      const sx = view.w / 2 + (px - camWX) * view.zoom + shakeX;
+      const sy = view.h / 2 + (py - camWY) * view.zoom + shakeY - 46 * view.zoom;
+      ib.style.left = Math.round(sx) + 'px';
+      ib.style.top = Math.round(Math.max(60, sy)) + 'px';
+      if (lastInteractKey !== currentInteract.key) {
+        ib.textContent = currentInteract.label;
+        lastInteractKey = currentInteract.key;
+      }
+      ib.classList.remove('hidden');
+    } else {
+      ib.classList.add('hidden');
+      lastInteractKey = null;
+    }
+  }
+  // 스킬 쿨타임 링 (매 프레임)
+  if (S.cls) {
+    const c = CLASSES[S.cls];
+    for (let i = 0; i < 3; i++) {
+      const btn = $('btnSkill' + i);
+      if (!btn || btn.classList.contains('hidden')) continue;
+      const info = c.skillInfo[i];
+      const cdEl = btn.querySelector('.sk-cd');
+      if (cdEl && info) {
+        const cd = P.skillCd[i];
+        const deg = cd > 0 ? (cd / info.cd) * 360 : 0;
+        cdEl.style.background = deg > 0 ? `conic-gradient(rgba(8,6,5,.84) ${deg}deg, transparent 0deg)` : 'none';
+      }
+      btn.style.opacity = (info && P.mp < info.mp) ? '0.62' : '1';
+    }
+    const stEl = document.querySelector('#btnDodge .st-ring');
+    if (stEl) {
+      const s = P.stamina || 0;
+      stEl.style.background = s < 100 ? `conic-gradient(rgba(6,8,12,.72) ${(100 - s) / 100 * 360}deg, transparent 0deg)` : 'none';
+    }
+  }
+  miniAcc += dt; buffAcc += dt; hudAcc += dt;
+  if (miniAcc > 0.14) { miniAcc = 0; try { drawMinimap(); } catch (e) { } }
+  if (buffAcc > 0.2) {
+    buffAcc = 0;
+    const chips = $('buffChips');
+    if (chips) {
+      const txt = ['haste', 'moveHaste', 'atkHaste', 'transform'].map(k => (P.buffs[k] > 0 ? Math.ceil(P.buffs[k]) : 0)).join(':');
+      if (txt !== lastBuffText) {
+        lastBuffText = txt;
+        chips.textContent = '';
+        if (P.buffs.haste > 0) chips.appendChild(el('span', 'buff-chip haste', `가속 ${Math.ceil(P.buffs.haste)}초`));
+        if (P.buffs.moveHaste > 0) chips.appendChild(el('span', 'buff-chip move-haste', `이동가속 ${Math.ceil(P.buffs.moveHaste)}초`));
+        if (P.buffs.atkHaste > 0) chips.appendChild(el('span', 'buff-chip atk-haste', `공격가속 ${Math.ceil(P.buffs.atkHaste)}초`));
+        if (P.buffs.transform > 0) chips.appendChild(el('span', 'buff-chip transform', `변신 ${Math.ceil(P.buffs.transform)}초`));
+      }
+    }
+  }
+  if (hudAcc > 0.08) { hudAcc = 0; uiUpdateHud(false); }
+  // 타깃 바 / 보스 바
+  updateTargetBars();
+}
+function uiUpdateHud(force) {
+  if (!S.cls || !ST.maxHp) return;
+  const hp = Math.max(0, Math.ceil(P.hp)), mp = Math.max(0, Math.ceil(P.mp));
+  $('hpFill').style.width = clamp(P.hp / ST.maxHp * 100, 0, 100) + '%';
+  $('hpTxt').textContent = hp + '/' + ST.maxHp;
+  $('mpFill').style.width = clamp(P.mp / ST.maxMp * 100, 0, 100) + '%';
+  $('mpTxt').textContent = mp + '/' + ST.maxMp;
+  const need = expNeed(S.level);
+  $('xpFill').style.width = clamp(S.exp / need * 100, 0, 100) + '%';
+  $('xpTxt').textContent = (S.exp / need * 100).toFixed(1) + '%';
+  $('acTxt').textContent = ST.ac;
+  const wp = P.weightPct || 0;
+  $('wtFill').style.width = clamp(wp, 0, 100) + '%';
+  $('wtFill').classList.toggle('over', wp >= 50);
+  $('wtTxt').textContent = wp + '%';
+  const sat = Math.round(S.satiety);
+  $('satFill').style.width = clamp(sat, 0, 100) + '%';
+  $('satFill').classList.toggle('low', sat <= 20);
+  $('satTxt').textContent = sat + '%';
+  $('goldVal').textContent = S.gold;
+  const zn = $('zoneName'); if (zn) zn.textContent = zone ? zone.name : '';
+  $('charLv').textContent = 'Lv.' + S.level;
+  $('charCls').textContent = CLASSES[S.cls].name;
+  const cnEl = $('charName');
+  if (cnEl && typeof getNick === 'function') {
+    const nm = getNick();
+    if (cnEl.textContent !== nm) cnEl.textContent = nm;
+  }
+  const ap = $('alignPill');
+  if (ap) {
+    const a = S.alignment || 0;
+    ap.textContent = a > 0 ? '선' : a < 0 ? '악' : '중립';
+    ap.className = 'align-pill ' + (a > 0 ? 'law' : a < 0 ? 'cha' : 'neu');
+  }
+  // 퀵슬롯 개수
+  document.querySelectorAll('.q-n').forEach((n) => {
+    const key = n.dataset.n;
+    const cnt = key in S.potions ? (S.potions[key] || 0) : (S.scrolls[key] || 0);
+    if (n.textContent !== String(cnt)) n.textContent = cnt;
+    const slot = n.closest('.qslot');
+    if (slot) slot.classList.toggle('empty', cnt <= 0);
+  });
+  // 스탯 포인트 뱃지
+  const sd = $('statDot');
+  if (sd) {
+    if (S.statPoints > 0) { sd.textContent = S.statPoints; sd.classList.remove('hidden'); }
+    else sd.classList.add('hidden');
+  }
+}
+function updateTargetBars() {
+  const tb = $('targetBar'), bb = $('bossBar');
+  // 보스
+  let boss = null;
+  for (const m of MON) { if (m.boss && !m.dead && m.alive && (m.aggro || m.hp < m.maxHp)) { boss = m; break; } }
+  if (bb) {
+    if (boss) {
+      $('bossName').textContent = boss.name;
+      $('bossPhase').textContent = boss.phase2 ? '2단계 · 분노' : '1단계';
+      $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%';
+      bb.classList.remove('hidden');
+    } else bb.classList.add('hidden');
+  }
+  if (tb) {
+    const t = P.target;
+    if (t && !t.dead && t.alive && !t.boss && !t.dummy && MON.indexOf(t) >= 0) {
+      $('targetName').textContent = `${t.name} Lv.${t.lv}`;
+      $('targetFill').style.width = clamp(t.hp / t.maxHp * 100, 0, 100) + '%';
+      tb.classList.remove('hidden');
+    } else tb.classList.add('hidden');
+  }
+}
+
+/* ---------- 사망 오버레이 ---------- */
+function uiShowDeath(loss) {
+  const d = $('deathOverlay'); if (!d) return;
+  $('deathText').textContent = `경험치 ${loss}를 잃고 회복의 샘터에서 눈을 뜹니다. (레벨은 내려가지 않습니다)`;
+  d.classList.remove('hidden');
+  if (ON.chatOpen) closeChat();
+}
+function uiHideDeath() { const d = $('deathOverlay'); if (d) d.classList.add('hidden'); }
+
+/* ---------- 아이콘 헬퍼 ---------- */
+function iconFor(kind, key) {
+  const wrap = el('span', 'q-ico');
+  if (kind === 'potion') {
+    wrap.classList.add(key === 'meat' ? 'meat' : 'potion');
+    if (key === 'move_haste') wrap.classList.add('speed-move');
+    if (key === 'atk_haste') wrap.classList.add('speed-atk');
+    wrap.style.setProperty('--c', CONSUMABLES[key].color);
+  }
+  else if (kind === 'scroll') { wrap.classList.add('scroll'); wrap.style.setProperty('--c', SCROLLS[key].color); }
+  return wrap;
+}
+function rarityColor(item) { return RARITY[ITEM_BASE[item.base].rar].color; }
+
+/* ---------- 가방 ---------- */
+let bagSel = null;       // {item, equipped}
+let bagDiscard = null;   // uid 확인 대기
+let bagTab = 'equip';
+function openBag() {
+  bagSel = null; bagDiscard = null; bagTab = 'equip';
+  audioInit(); sfx('ui');
+  showModal('가방', buildBagBody);
+}
+function itemStatsLine(item) {
+  const b = ITEM_BASE[item.base];
+  if (b.kind === 'weapon') return `공격력 +${b.atk + item.enh * 2}${b.mp ? ` · 최대 MP +${b.mp}` : ''}${b.crit ? ` · 치명타 +${Math.round(b.crit * 100)}%` : ''}`;
+  return `방어력 +${b.def + item.enh} · 최대 HP +${b.hp + item.enh * 4}`;
+}
+function buildBagBody(body) {
+  // 상단 요약
+  const top = el('div', 'shop-gold');
+  top.appendChild(el('i', 'coin'));
+  const gs = el('span', null, `${S.gold} 골드 · 무게 ${P.weight || curWeight()} / ${ST.maxWeight} (${Math.round((curWeight() / ST.maxWeight) * 100)}%)`);
+  top.appendChild(gs);
+  body.appendChild(top);
+
+  // 장착 슬롯
+  const eq = el('div', 'equip-box');
+  const mkSlot = (kind, label) => {
+    const it = kind === 'weapon' ? S.weapon : S.armor;
+    const slot = el('div', 'equip-slot');
+    slot.appendChild(el('span', 'es-kind', label));
+    if (it) {
+      const nm = el('span', 'es-name', itemName(it)); nm.style.color = rarityColor(it); slot.appendChild(nm);
+      slot.appendChild(el('span', 'es-stat', itemStatsLine(it)));
+      if (bagSel && bagSel.equipped && bagSel.item.uid === it.uid) slot.classList.add('sel');
+      slot.addEventListener('click', () => { bagSel = { item: it, equipped: true }; bagDiscard = null; refreshModal(); sfx('ui'); });
+    } else {
+      slot.appendChild(el('span', 'es-name', '없음')); slot.style.color = '#8a7c64';
+      const mk = el('span', 'es-stat', '장착한 ' + label + '이 없습니다'); slot.appendChild(mk);
+    }
+    return slot;
+  };
+  eq.appendChild(mkSlot('weapon', '무기'));
+  eq.appendChild(mkSlot('armor', '방어구'));
+  body.appendChild(eq);
+
+  // 인벤토리
+  body.appendChild(el('div', 'sec-title', `장비 가방 (${S.inventory.length}/24)`));
+  const grid = el('div', 'inv-grid');
+  if (!S.inventory.length) grid.appendChild(el('div', 'inv-empty', '가방이 비어 있습니다. 사냥으로 장비를 얻어 보세요.'));
+  for (const it of S.inventory) {
+    const b = ITEM_BASE[it.base];
+    const row = el('button', 'inv-item');
+    if (bagSel && !bagSel.equipped && bagSel.item.uid === it.uid) row.classList.add('sel');
+    const ico = el('span', 'inv-ico ' + b.kind, b.kind === 'weapon' ? '검' : '갑');
+    row.appendChild(ico);
+    const meta = el('span', 'inv-meta');
+    const nm = el('span', 'inv-name', itemName(it)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
+    const st = el('span', 'inv-sub', `${RARITY[b.rar].name} · ${b.kind === 'weapon' ? (CLASSES[it.cls] ? CLASSES[it.cls].name : '') + ' 전용' : '공용'} · ${itemStatsLine(it)}`);
+    meta.appendChild(st);
+    row.appendChild(meta);
+    row.addEventListener('click', () => { bagSel = { item: it, equipped: false }; bagDiscard = null; refreshModal(); sfx('ui'); });
+    grid.appendChild(row);
+  }
+  body.appendChild(grid);
+
+  // 선택 상세
+  if (bagSel && (bagSel.equipped || S.inventory.indexOf(bagSel.item) >= 0)) {
+    const it = bagSel.item; const b = ITEM_BASE[it.base]; const rar = RARITY[b.rar];
+    const box = el('div', 'detail-box');
+    const nm = el('span', 'detail-name', itemName(it)); nm.style.color = rar.color; box.appendChild(nm);
+    box.appendChild(el('span', 'detail-rar', `${rar.name} · ${b.kind === 'weapon' ? '무기' : '방어구'}${b.kind === 'weapon' && it.cls && it.cls !== S.cls ? ' (다른 직업 전용)' : ''}`));
+    const stats = el('div', 'detail-stats');
+    stats.appendChild(el('div', null, itemStatsLine(it)));
+    if (b.kind === 'weapon') {
+      const cur = S.weapon;
+      if (cur && cur.uid !== it.uid) {
+        const curVal = ITEM_BASE[cur.base].atk + cur.enh * 2, thisVal = b.atk + it.enh * 2;
+        const diff = thisVal - curVal;
+        const line = el('div');
+        line.appendChild(document.createTextNode('현재 장착 무기 대비 공격력 '));
+        const sp = el('span', diff >= 0 ? 'up' : 'down', (diff >= 0 ? '▲ +' : '▼ ') + diff);
+        line.appendChild(sp);
+        stats.appendChild(line);
+      }
+      if (it.enh >= 6) stats.appendChild(el('div', 'up', it.enh >= 7 ? `푸른 빛 오라 (+${it.enh})` : `은은한 푸른 기운 (+${it.enh})`));
+    } else {
+      const cur = S.armor;
+      if (cur && cur.uid !== it.uid) {
+        const curVal = ITEM_BASE[cur.base].def + cur.enh, thisVal = b.def + it.enh;
+        const diff = thisVal - curVal;
+        const line = el('div');
+        line.appendChild(document.createTextNode('현재 장착 방어구 대비 방어력 '));
+        line.appendChild(el('span', diff >= 0 ? 'up' : 'down', (diff >= 0 ? '▲ +' : '▼ ') + diff));
+        stats.appendChild(line);
+      }
+    }
+    stats.appendChild(el('div', null, `무게 ${b.w} · 판매가 ${sellPrice(it)} 골드`));
+    box.appendChild(stats);
+    const actions = el('div', 'detail-actions');
+    if (bagSel.equipped) {
+      const un = el('button', 'btn', '해제'); un.addEventListener('click', () => { unequipItem(b.kind); refreshModal(); });
+      actions.appendChild(un);
+    } else {
+      const canEquip = b.kind !== 'weapon' || !it.cls || it.cls === S.cls;
+      const eqb = el('button', 'btn gold', canEquip ? '장착' : '장착 불가'); eqb.disabled = !canEquip;
+      eqb.addEventListener('click', () => { if (equipItem(it)) { bagSel = null; refreshModal(); } });
+      actions.appendChild(eqb);
+      if (bagDiscard === it.uid) {
+        const cf = el('button', 'btn danger', '정말 버리기');
+        cf.addEventListener('click', () => { discardItem(it); bagDiscard = null; bagSel = null; refreshModal(); });
+        actions.appendChild(cf);
+        const cc = el('button', 'btn ghost', '취소'); cc.addEventListener('click', () => { bagDiscard = null; refreshModal(); });
+        actions.appendChild(cc);
+      } else {
+        const db = el('button', 'btn ghost', '버리기');
+        db.addEventListener('click', () => { bagDiscard = it.uid; refreshModal(); });
+        actions.appendChild(db);
+      }
+    }
+    box.appendChild(actions);
+    body.appendChild(box);
+  }
+
+  // 소모품/주문서
+  body.appendChild(el('div', 'sec-title', '소모품 · 주문서'));
+  const list = el('div', 'shop-list');
+  const mkRow = (kind, key) => {
+    const def = kind === 'potion' ? CONSUMABLES[key] : SCROLLS[key];
+    const cnt = kind === 'potion' ? (S.potions[key] || 0) : (S.scrolls[key] || 0);
+    const row = el('div', 'shop-row');
+    const ico = el('span', 'shop-ico'); ico.appendChild(iconFor(kind, key)); row.appendChild(ico);
+    const nm = el('span', 'shop-name');
+    nm.appendChild(el('b', null, `${def.name} × ${cnt}`));
+    nm.appendChild(el('span', null, `${def.desc} · 무게 ${def.w}`));
+    row.appendChild(nm);
+    if (kind === 'potion') {
+      const ub = el('button', 'btn small bag-use', '사용');
+      ub.type = 'button'; ub.disabled = cnt <= 0; ub.dataset.useKey = key;
+      ub.addEventListener('click', () => { usePotion(key); refreshModal(); });
+      row.appendChild(ub);
+    }
+    list.appendChild(row);
+  };
+  for (const k of ['red', 'orange', 'blue', 'haste', 'move_haste', 'atk_haste', 'meat']) mkRow('potion', k);
+  for (const k of ['weapon', 'armor', 'teleport', 'return', 'transform']) mkRow('scroll', k);
+  body.appendChild(list);
+  body.appendChild(el('div', 'help-text', '무게가 50%를 넘으면 HP 자연 회복이 멈추고, 90%를 넘으면 이동이 느려집니다. 무거우면 상점에 장비를 팔거나 물약을 쓰세요.'));
+}
+
+/* ---------- 스탯 ---------- */
+let resetConfirm = false;
+function openStats() {
+  resetConfirm = false;
+  audioInit(); sfx('ui');
+  showModal('능력치', buildStatsBody);
+}
+function buildStatsBody(body) {
+  const c = CLASSES[S.cls];
+  // 캐릭터 이름 (여기서도 바로 변경 가능)
+  body.appendChild(el('div', 'sec-title', '캐릭터 이름'));
+  const nameBox = el('div', 'name-box');
+  const curRow = el('div', 'name-current');
+  curRow.appendChild(el('span', null, '현재 이름'));
+  const curVal = el('b', null, typeof getNick === 'function' ? getNick() : '모험가');
+  curVal.id = 'statsCurrentName';
+  curRow.appendChild(curVal);
+  nameBox.appendChild(curRow);
+  if (typeof buildNickEditor === 'function') {
+    buildNickEditor(nameBox, {
+      formId: 'statsNickForm', inputId: 'statsNickInput', saveId: 'statsNickSave', msgId: 'statsNickMsg',
+      onSaved: (res) => { curVal.textContent = res.nick; }
+    });
+  }
+  body.appendChild(nameBox);
+
+  const sum = el('div', 'stat-summary');
+  const addSum = (k, v) => { const s = el('span', null, k + ' '); s.appendChild(el('b', null, String(v))); sum.appendChild(s); };
+  addSum('레벨', S.level);
+  addSum('직업', c.name);
+  addSum('공격력', ST.atk);
+  addSum('AC(방어)', ST.ac);
+  addSum('최대 HP', ST.maxHp);
+  addSum('최대 MP', ST.maxMp);
+  addSum('치명타', Math.round(ST.crit * 100) + '%');
+  addSum('무게 한도', ST.maxWeight);
+  addSum('남은 스탯 포인트', S.statPoints);
+  body.appendChild(sum);
+  const descs = {
+    STR: '근접(기사) 공격력 +1.1 · 무게 한도 +2',
+    DEX: '요정 공격력 +1.15 · 치명타 확률 +0.6%',
+    CON: '최대 HP +6 · 방어력 +0.35 · 무게 한도 +1.5',
+    INT: '마법사 공격력 +1.2 · 최대 MP +3',
+    WIS: '최대 MP +3 · MP 자연 회복 +0.25',
+    CHA: '골드 획득 +0.4% · 장비 판매가 +1%'
+  };
+  for (const k of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) {
+    const row = el('div', 'stat-row');
+    row.appendChild(el('span', 'stat-key', k));
+    row.appendChild(el('span', 'stat-val', S.stats[k]));
+    row.appendChild(el('span', 'stat-desc', descs[k]));
+    const b = el('button', 'stat-add', '+');
+    b.disabled = S.statPoints <= 0;
+    b.addEventListener('click', () => { if (applyStatPoint(k)) refreshModal(); });
+    row.appendChild(b);
+    body.appendChild(row);
+  }
+  body.appendChild(el('div', 'help-text', '레벨이 오를 때마다 스탯 포인트 1점을 받습니다. AC(방어도)는 낮을수록 좋습니다.'));
+  const foot = el('div', 'detail-actions');
+  foot.style.marginTop = '12px';
+  const ng = el('button', 'btn ghost', '새 게임');
+  ng.type = 'button'; ng.id = 'btnNewGameStats';
+  ng.addEventListener('click', () => { openNewGameConfirm(); });
+  foot.appendChild(ng);
+  body.appendChild(foot);
+}
+
+/* ---------- 상점 ---------- */
+function openShop() {
+  audioInit(); sfx('ui');
+  showModal('잡화상인 · 상점', buildShopBody);
+}
+function buildShopBody(body) {
+  const top = el('div', 'shop-gold');
+  top.appendChild(el('i', 'coin')); top.appendChild(el('span', null, `보유 골드 ${S.gold} · 무게 ${curWeight()} / ${ST.maxWeight}`));
+  body.appendChild(top);
+  body.appendChild(el('div', 'sec-title', '사기'));
+  const list = el('div', 'shop-list');
+  for (const si of SHOP_ITEMS) {
+    const def = si.kind === 'potion' ? CONSUMABLES[si.key] : SCROLLS[si.key];
+    const row = el('div', 'shop-row');
+    const ico = el('span', 'shop-ico'); ico.appendChild(iconFor(si.kind, si.key)); row.appendChild(ico);
+    const nm = el('span', 'shop-name');
+    nm.appendChild(el('b', null, def.name));
+    nm.appendChild(el('span', null, def.desc));
+    row.appendChild(nm);
+    row.appendChild(el('span', 'shop-price', si.price + 'G'));
+    const buy = el('button', 'btn small shop-buy', '구매');
+    buy.disabled = S.gold < si.price;
+    buy.addEventListener('click', () => { if (buyItem(si.kind, si.key, si.price)) refreshModal(); });
+    row.appendChild(buy);
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+
+  if (S.inventory.length) {
+    body.appendChild(el('div', 'sec-title', '장비 팔기'));
+    for (const it of S.inventory) {
+      const row = el('div', 'sell-row');
+      const nm = el('span', 'inv-name', itemName(it)); nm.style.color = rarityColor(it); row.appendChild(nm);
+      row.appendChild(el('span', 'shop-price', sellPrice(it) + 'G'));
+      const sb = el('button', 'btn small', '판매');
+      sb.addEventListener('click', () => { sellItem(it); refreshModal(); });
+      row.appendChild(sb);
+      body.appendChild(row);
+    }
+  }
+  body.appendChild(el('div', 'help-text', '무게가 50%를 넘으면 자연 회복이 멈춥니다. 강화 주문서는 대장장이에게 가져가세요.'));
+}
+
+/* ---------- 대장장이 ---------- */
+const smithState = { selUid: null, confirm: false, animItem: null, result: null };
+function openSmith() {
+  smithState.selUid = null; smithState.confirm = false; smithState.animItem = null; smithState.result = null;
+  audioInit(); sfx('ui');
+  showModal('대장장이 · 강화', buildSmithBody);
+}
+function findEquipByUid(uid) {
+  if (S.weapon && S.weapon.uid === uid) return S.weapon;
+  if (S.armor && S.armor.uid === uid) return S.armor;
+  return S.inventory.find(it => it.uid === uid) || null;
+}
+function buildSmithBody(body) {
+  if (smithState.animItem) { buildEnhanceAnim(body); return; }
+  if (smithState.result) { buildEnhanceResult(body); return; }
+
+  body.appendChild(el('div', 'help-text', '무기는 +6까지 안전(100%)하지만 +7부터 실패 시 증발합니다. 방어구는 +4까지 안전하고 +5부터 실패 시 증발합니다.'));
+  const wSc = S.scrolls.weapon || 0, aSc = S.scrolls.armor || 0;
+  const scRow = el('div', 'shop-gold');
+  scRow.style.justifyContent = 'flex-start';
+  scRow.textContent = `무기 강화 주문서 ${wSc}장 · 방어구 강화 주문서 ${aSc}장 · 골드 ${S.gold}`;
+  body.appendChild(scRow);
+
+  const items = [];
+  if (S.weapon) items.push({ item: S.weapon, eq: true });
+  if (S.armor) items.push({ item: S.armor, eq: true });
+  for (const it of S.inventory) { const b = ITEM_BASE[it.base]; if (b.kind === 'weapon' && it.cls !== S.cls) continue; items.push({ item: it, eq: false }); }
+
+  body.appendChild(el('div', 'sec-title', '강화할 장비 선택'));
+  if (!items.length) body.appendChild(el('div', 'muted', '강화할 장비가 없습니다.'));
+  for (const { item, eq } of items) {
+    const b = ITEM_BASE[item.base];
+    const row = el('button', 'smith-item' + (smithState.selUid === item.uid ? ' sel' : ''));
+    row.appendChild(el('span', 'inv-ico ' + b.kind, b.kind === 'weapon' ? '검' : '갑'));
+    const meta = el('span', 'inv-meta');
+    const nm = el('span', 'inv-name', itemName(item)); nm.style.color = RARITY[b.rar].color; meta.appendChild(nm);
+    meta.appendChild(el('span', 'inv-sub', itemStatsLine(item)));
+    row.appendChild(meta);
+    const tag = el('span', 'tag', eq ? '장착 중' : (b.kind === 'weapon' ? '무기' : '방어구'));
+    row.appendChild(tag);
+    row.addEventListener('click', () => { smithState.selUid = item.uid; smithState.confirm = false; refreshModal(); sfx('ui'); });
+    body.appendChild(row);
+  }
+
+  const sel = smithState.selUid != null ? findEquipByUid(smithState.selUid) : null;
+  if (sel) {
+    const b = ITEM_BASE[sel.base];
+    const target = sel.enh + 1;
+    const info = enhInfo(sel.kind, target);
+    const scKey = sel.kind === 'weapon' ? 'weapon' : 'armor';
+    const scCnt = S.scrolls[scKey] || 0;
+    const panel = el('div', 'enh-panel');
+    const arrow = el('div', 'enh-arrow');
+    arrow.appendChild(document.createTextNode(`${itemName(sel)}  →  `));
+    arrow.appendChild(el('em', null, info ? (b.name + ' +' + target) : '최대 강화 (+9)'));
+    panel.appendChild(arrow);
+    if (info) {
+      const tbl = el('table', 'enh-table');
+      const tr1 = el('tr'); tr1.appendChild(el('td', null, '성공 확률')); tr1.appendChild(el('td', 'rate-' + (info.safe ? 'safe' : (info.rate >= 0.5 ? 'risk' : 'danger')), Math.round(info.rate * 100) + '%' + (info.safe ? ' (안전 구간)' : ''))); tbl.appendChild(tr1);
+      const tr2 = el('tr'); tr2.appendChild(el('td', null, '실패 시')); tr2.appendChild(el('td', info.destroy ? 'danger' : 'rate-safe', info.destroy ? '장비 증발' : '변화 없음')); tbl.appendChild(tr2);
+      const tr3 = el('tr'); tr3.appendChild(el('td', null, '소모')); tr3.appendChild(el('td', null, `${SCROLLS[scKey].name} 1장 (보유 ${scCnt}장)`)); tbl.appendChild(tr3);
+      const tr4 = el('tr'); tr4.appendChild(el('td', null, '강화 효과')); tr4.appendChild(el('td', null, sel.kind === 'weapon' ? `공격력 +2 (현재 +${sel.enh * 2} → +${target * 2})` : `방어력 +1 · 최대HP +4 (현재 +${sel.enh}/${sel.enh * 4} → +${target}/${target * 4})`)); tbl.appendChild(tr4);
+      panel.appendChild(tbl);
+      const note = el('div', 'enh-note');
+      if (info.destroy) {
+        note.appendChild(document.createTextNode('실패하면 이 장비는 영영 사라집니다. '));
+        note.appendChild(el('b', null, '주문서는 성공·실패와 무관하게 소모됩니다.'));
+      } else note.textContent = '안전 구간입니다. 실패 없이 확정으로 강화됩니다.';
+      panel.appendChild(note);
+      if (target >= 7) panel.appendChild(el('div', 'stats-up', ''));
+      if (scCnt <= 0) { const warn = el('div', 'enh-note rate-danger', `${SCROLLS[scKey].name}가 부족합니다.`); panel.appendChild(warn); }
+      if (!smithState.confirm) {
+        const go = el('button', 'btn gold enh-go', '강화하기');
+        go.disabled = scCnt <= 0;
+        go.addEventListener('click', () => { smithState.confirm = true; refreshModal(); sfx('ui'); });
+        panel.appendChild(go);
+      } else {
+        const cf = el('div', 'enh-confirm');
+        const p = el('p');
+        if (info.destroy) {
+          p.appendChild(document.createTextNode(`정말 「${itemName(sel)}」을(를) +${target}로 강화합니까? 성공 확률 ${Math.round(info.rate * 100)}%, `));
+          p.appendChild(el('b', null, '실패 시 장비가 증발합니다.'));
+        } else {
+          p.textContent = `「${itemName(sel)}」을(를) +${target}로 강화합니다. 안전 구간이라 반드시 성공합니다. (주문서 1장 소모)`;
+        }
+        cf.appendChild(p);
+        const row = el('div', 'row');
+        const ok = el('button', 'btn gold', info.destroy ? '강화 시작 (승부)' : '강화 시작');
+        ok.addEventListener('click', () => {
+          smithState.confirm = false; smithState.animItem = sel; smithState.result = null;
+          refreshModal();
+        });
+        const no = el('button', 'btn ghost', '취소'); no.addEventListener('click', () => { smithState.confirm = false; refreshModal(); });
+        row.appendChild(no); row.appendChild(ok);
+        cf.appendChild(row);
+        panel.appendChild(cf);
+      }
+      body.appendChild(panel);
+    }
+  }
+}
+function buildEnhanceAnim(body) {
+  const item = smithState.animItem;
+  const info = enhInfo(item.kind, item.enh + 1) || { rate: 1, safe: true, destroy: false };
+  const target = item.enh + 1;
+  body.textContent = '';
+  const stage = el('div', 'enh-stage');
+  const cv = document.createElement('canvas');
+  stage.appendChild(cv);
+  const label = el('div', 'enh-label');
+  label.appendChild(document.createTextNode(`${itemName(item)}  →  +${target}`));
+  label.appendChild(el('small', null, info.safe ? '안전 구간 · 성공 확률 100%' : `성공 확률 ${Math.round(info.rate * 100)}% · 실패 시 장비 증발`));
+  stage.appendChild(label);
+  body.appendChild(stage);
+  const note = el('div', 'enh-note', info.destroy ? '대장장이가 숨을 고르고 망치를 듭니다… 두근, 두근…' : '대장장이가 망치를 듭니다… 쨍그랑!');
+  body.appendChild(note);
+
+  const DUR = info.safe ? 1250 : 1750;
+  const strikes = info.safe ? 3 : 5;
+  const t0 = performance.now();
+  let lastStrike = -1, nextBeat = 0.25, ended = false;
+  function tick(now) {
+    if (smithState.animItem !== item) return; // 모달이 닫힘
+    const ms = now - t0;
+    const t = ms / 1000, p = Math.min(1, ms / DUR);
+    drawAnvilStage(cv, t, p, info);
+    const idx = Math.floor(p * strikes);
+    if (idx > lastStrike && p < 0.9) { lastStrike = idx; sfx('hammer'); vib(10); }
+    if (!info.safe && t >= nextBeat && p < 0.94) { sfx('heartbeat'); nextBeat += Math.max(0.16, 0.5 - p * 0.34); }
+    if (p >= 1 && !ended) {
+      ended = true;
+      finishEnhance(item);
+      return;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+function drawAnvilStage(cv, t, p, info) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = cv.clientWidth || 300, H = cv.clientHeight || 168;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  // 배경 불빛
+  const fl = 0.6 + 0.4 * Math.sin(t * 12);
+  const gr = g.createRadialGradient(W * 0.5, H * 0.72, 4, W * 0.5, H * 0.72, W * 0.55);
+  gr.addColorStop(0, `rgba(255,150,60,${0.26 + 0.1 * fl})`); gr.addColorStop(1, 'rgba(255,150,60,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // 모루
+  const cx = W * 0.5, by = H * 0.76;
+  g.fillStyle = '#2c2622'; g.fillRect(cx - 9, by, 18, H - by);
+  g.fillStyle = '#5a5048'; g.fillRect(cx - 38, by - 14, 76, 14);
+  g.fillStyle = '#7a6f64'; g.fillRect(cx - 38, by - 14, 76, 3);
+  g.beginPath(); g.moveTo(cx - 38, by - 12); g.lineTo(cx - 58, by - 9); g.lineTo(cx - 38, by - 2); g.closePath(); g.fillStyle = '#4a423c'; g.fill();
+  // 장비 실루엣
+  g.save(); g.translate(cx, by - 15);
+  const col = '#cfd6e2';
+  g.fillStyle = col; g.fillRect(-18, -5, 36, 5);
+  g.fillStyle = '#8a6a38'; g.fillRect(-22, -3, 5, 5);
+  g.restore();
+  // 망치 궤적
+  const strikes = info.safe ? 3 : 5;
+  const phase = p * strikes;
+  const frac = phase - Math.floor(phase);
+  const hitF = 0.62;
+  const raise = frac < hitF ? Math.sin((frac / hitF) * Math.PI * 0.5) : 1 - (frac - hitF) / (1 - hitF);
+  const ang = -Math.PI * 0.62 - raise * 0.9;
+  g.save();
+  g.translate(cx + 34, by - 18);
+  g.rotate(ang);
+  g.fillStyle = '#4a3420'; g.fillRect(-4, -46, 8, 50);
+  g.fillStyle = '#7a7f8a'; g.fillRect(-15, -66, 30, 22);
+  g.fillStyle = '#a8b0bc'; g.fillRect(-15, -66, 30, 4);
+  g.restore();
+  // 충격 순간 스파크
+  const sinceHit = frac >= hitF ? (frac - hitF) / (1 - hitF) : 9;
+  if (sinceHit < 0.6) {
+    const a = 1 - sinceHit / 0.6;
+    for (let i = 0; i < 12; i++) {
+      const ang2 = -Math.PI / 2 + (hash2(i, Math.floor(phase), 7) - 0.5) * 2.6;
+      const dist = 8 + sinceHit * 60 * (0.4 + hash2(i, 3, 9));
+      const sx = cx + Math.cos(ang2) * dist, sy = by - 18 + Math.sin(ang2) * dist * 0.8 + sinceHit * 26;
+      g.fillStyle = `rgba(255,${200 - i * 6},${90 + i * 8},${a})`;
+      g.fillRect(sx - 1.5, sy - 1.5, 3.2, 3.2);
+    }
+    const fg = g.createRadialGradient(cx, by - 18, 0, cx, by - 18, 46);
+    fg.addColorStop(0, `rgba(255,240,190,${0.8 * a})`); fg.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = fg; g.fillRect(cx - 50, by - 68, 100, 100);
+  }
+  // 푸른 빛 (위험 구간 긴장감)
+  if (!info.safe) {
+    const bg = g.createRadialGradient(cx, by - 15, 0, cx, by - 15, 30 + p * 60);
+    bg.addColorStop(0, `rgba(120,175,255,${0.10 + p * 0.4})`); bg.addColorStop(1, 'rgba(120,175,255,0)');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  }
+}
+function finishEnhance(item) {
+  const res = doEnhance(item);
+  smithState.animItem = null;
+  smithState.result = res;
+  if (res.ok) {
+    if (res.success) {
+      sfx('enh_ok'); vib([20, 40, 40]);
+      goldFlash = Math.max(goldFlash, res.target >= 7 ? 0.9 : 0.5);
+    } else {
+      sfx('enh_destroy'); vib([90, 50, 120]);
+      hurtVig = Math.max(hurtVig, 0.9);
+    }
+  }
+  refreshModal();
+}
+function buildEnhanceResult(body) {
+  const r = smithState.result;
+  if (!r || !r.ok) { smithState.result = null; buildSmithBody(body); return; }
+  const ok = r.success;
+  const stage = el('div', 'enh-stage');
+  const box = el('div', 'enh-result ' + (ok ? 'ok' : 'fail'));
+  const h3 = el('h3', null, ok ? (r.target >= 7 ? '푸른 빛이 감돕니다!' : '강화 성공!') : '장비 증발…');
+  box.appendChild(h3);
+  let txt;
+  if (ok) txt = r.target >= 7 ? `${r.baseName} +${r.target} — 강렬한 푸른 기운이 장비를 감쌉니다!` : `${r.baseName} +${r.target} 강화에 성공했습니다!`;
+  else txt = `${r.baseName} +${r.target} 강화에 실패하여 장비가 재가 되어 사라졌습니다…`;
+  const p = el('p', null, txt);
+  box.appendChild(p);
+  stage.appendChild(box);
+  body.appendChild(stage);
+  if (ok) {
+    const tbl = el('table', 'enh-table');
+    const tr = el('tr'); tr.appendChild(el('td', null, '현재 강화 효과'));
+    tr.appendChild(el('td', 'rate-safe', r.kind === 'weapon' ? `공격력 +${r.target * 2}` : `방어력 +${r.target} · 최대HP +${r.target * 4}`));
+    tbl.appendChild(tr); body.appendChild(tbl);
+  }
+  const row = el('div', 'enh-done-row');
+  const item = r.item && findEquipByUid(r.item.uid);
+  if (ok && item && (S.scrolls[item.kind === 'weapon' ? 'weapon' : 'armor'] || 0) > 0 && item.enh < MAX_ENH) {
+    const again = el('button', 'btn gold', '계속 강화');
+    again.addEventListener('click', () => { smithState.result = null; smithState.selUid = item.uid; refreshModal(); });
+    row.appendChild(again);
+  }
+  const done = el('button', 'btn', '확인');
+  done.addEventListener('click', () => { smithState.result = null; refreshModal(); });
+  row.appendChild(done);
+  body.appendChild(row);
+}
+
+/* ---------- 경비병 ---------- */
+function openGuard() {
+  audioRef(); sfx('ui');
+  showModal('경비병', (body) => {
+    const box = el('div', 'guard-box');
+    const lines = [
+      '「회색 마을은 안전지대일세. 회복의 샘터 곁에 서 있으면 생기가 차오르지.」',
+      '조작: 왼쪽 아래 조이스틱으로 이동, 땅을 탭하면 그곳으로 걸어가지. 몬스터를 탭하면 대상을 고정하고, 공격 버튼(또는 Space·J)으로 베어 주게. 회피(Shift·K)는 무적 판정이야.',
+      '훈련장의 허수아비는 Lv.3까지 경험치를 주지. 검을 익히기에 좋아.',
+      '북문 포탈로 안개 초원(초원 필드)으로 나가면, 그 안의 포탈로 해골 묘실 1층과 검은 성터 2층이 이어진다네. 2층에는 「성터의 군주」가 잠들어 있지.',
+      '무기는 +6까지 안전하지만 +7부터 실패하면 장비가 사라진다네. 대장장이에게 신중히 맡기게.'
+    ];
+    for (const s of lines) { const p = el('p', null, s); p.style.marginBottom = '8px'; box.appendChild(p); }
+    body.appendChild(box);
+    const b = el('button', 'btn', '알겠습니다');
+    b.style.width = '100%';
+    b.addEventListener('click', closeModal);
+    body.appendChild(b);
+  });
+}
+function audioRef() { if (typeof audioInit === 'function') audioInit(); }
+
+/* ---------- 새 게임 (직업 선택 + 이름 입력 화면으로) ---------- */
+function resetToTitleForNewGame() {
+  // 1) 현재 세션의 저장값 비우기 (보기 전용 링크에서는 저장이 막혀 있을 수 있음)
+  try {
+    const del = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('dark_ruin_rpg_') === 0) del.push(k);
+    }
+    del.forEach(k => localStorage.removeItem(k));
+  } catch (e) { }
+  // 2) 진행 중이던 게임/예약 저장/오버레이 정리
+  running = false;
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  try { if (typeof closeChat === 'function') closeChat(); } catch (e) { }
+  try { if (typeof closeModal === 'function') closeModal(); } catch (e) { }
+  const death = $('deathOverlay'); if (death) death.classList.add('hidden');
+  const fade = $('fade'); if (fade) fade.classList.remove('on');
+  travelLock = false;
+  // 3) 메모리 상태 초기화 (새 캐릭터)
+  S.cls = null; S.level = 1; S.exp = 0; S.gold = 0; S.map = 'town';
+  S.potions = { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 };
+  S.scrolls = { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 };
+  S.weapon = null; S.armor = null; S.inventory = [];
+  S.stats = null; S.statPoints = 0; S.satiety = 100; S.alignment = 0;
+  S.bossKills = 0; S.bestZone = 0; S.sound = true; S.kills = 0;
+  P.cls = 'knight'; P.dead = false; P.hp = 1; P.mp = 1; P.fx = 15; P.fy = 15;
+  P.vx = 0; P.vy = 0; P.atkT = 0; P.chain = 0; P.comboT = 0; P.attackAnim = null;
+  P.dodgeT = 0; P.potionCd = 0; P.hurtFlash = 0; P.target = null; P.moveDest = null; P.path = null;
+  P.moving = false; P.volley = null; P.skillCd = [0, 0, 0];
+  P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 };
+  MON = []; LOOT = []; PROJ = []; TEL = []; FX = []; PARTS = []; FLOATS = [];
+  LOGS.length = 0;
+  if (typeof uiRenderLog === 'function') uiRenderLog();
+  const chips = $('buffChips'); if (chips) chips.textContent = '';
+  lastBuffText = ''; lastInteractKey = null; currentInteract = null;
+  if (typeof ON !== 'undefined') {
+    ON.chatHistoryLoaded = false; ON.lastChatId = 0; ON.unread = 0; ON.chatOpen = false; ON.socialOpen = false; ON.peers = [];
+  }
+  const chatLog = $('chatLog'); if (chatLog) chatLog.textContent = '';
+  if (typeof updateChatBadge === 'function') updateChatBadge();
+  // 4) 직업 선택 + 이름 입력 화면으로
+  selectedCls = null;
+  document.querySelectorAll('.class-card').forEach(c => c.classList.remove('selected'));
+  const desc = $('clsDesc'); if (desc) desc.textContent = '직업을 선택하세요.';
+  const startBtn = $('btnStart'); if (startBtn) startBtn.disabled = true;
+  const ni = $('startNameInput');
+  if (ni) { ni.value = '모험가'; ni.removeAttribute('aria-invalid'); }
+  const nm = $('startNameMsg'); if (nm) { nm.textContent = ''; nm.className = 'start-name-msg'; }
+  const gs = $('gameScreen'); if (gs) gs.classList.remove('active');
+  const cs = $('classScreen'); if (cs) cs.classList.add('active');
+  initTitleScreen();
+  if (typeof AUDIO !== 'undefined' && AUDIO.master) AUDIO.master.gain.value = S.sound ? 0.5 : 0;
+  updateSoundBtn();
+  if (typeof sfx === 'function') { try { sfx('ui'); } catch (e) { } }
+}
+function openNewGameConfirm() {
+  audioInit(); sfx('ui');
+  showModal('새 게임', (body) => {
+    const box = el('div', 'newgame-confirm');
+    box.appendChild(el('p', 'newgame-text', '현재 진행 중인 화면의 데이터를 초기화하고 직업 선택(Lv.1 새 캐릭터)부터 시작할까요?'));
+    box.appendChild(el('p', 'newgame-note', '※ 공유 링크에서 새 게임을 해도 원래 주인의 저장 데이터는 바뀌지 않아요.'));
+    const row = el('div', 'detail-actions newgame-actions');
+    const cancel = el('button', 'btn ghost', '취소');
+    cancel.type = 'button'; cancel.id = 'btnNewGameCancel';
+    cancel.addEventListener('click', () => { closeModal(); });
+    const ok = el('button', 'btn danger', '새 게임 시작');
+    ok.type = 'button'; ok.id = 'btnNewGameOk';
+    ok.addEventListener('click', () => { resetToTitleForNewGame(); });
+    row.appendChild(cancel); row.appendChild(ok);
+    box.appendChild(row);
+    body.appendChild(box);
+  });
+}
+
+/* ---------- 초기화 ---------- */
+function uiBoot() {
+  $('modalClose').addEventListener('click', closeModal);
+  $('modalBackdrop').addEventListener('click', closeModal);
+  $('btnRevive').addEventListener('click', () => { sfx('ui'); reviveInTown(); });
+  $('btnBag').addEventListener('click', () => openBag());
+  $('btnStats').addEventListener('click', () => openStats());
+  const cp = $('charPanel');
+  if (cp) {
+    const openRename = () => { if (typeof openRenameModal === 'function') openRenameModal(); };
+    cp.addEventListener('click', openRename);
+    cp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') { ev.preventDefault(); ev.stopPropagation(); openRename(); }
+    });
+  }
+  $('btnSound').addEventListener('click', () => { audioInit(); sfxSetOn(!S.sound); updateSoundBtn(); if (S.sound) sfx('ui'); });
+  const openNewGame = () => { audioInit(); sfx('ui'); openNewGameConfirm(); };
+  const ngHud = $('btnNewGame'); if (ngHud) ngHud.addEventListener('click', openNewGame);
+  const ngTitle = $('btnNewGameTitle'); if (ngTitle) ngTitle.addEventListener('click', openNewGame);
+  const ngDeath = $('btnNewGameDeath'); if (ngDeath) ngDeath.addEventListener('click', openNewGame);
+  $('interactBtn').addEventListener('click', () => { if (currentInteract) triggerInteract(currentInteract); });
+  if (typeof onlineBoot === 'function') onlineBoot();
+
+  resizeCanvas();
+  setupInput();
+  if (typeof ResizeObserver !== 'undefined') {
+    const hud = $('classicHud');
+    if (hud) { try { new ResizeObserver(() => updateHudHeight()).observe(hud); } catch (e) { } }
+  }
+  updateHudHeight();
+  window.addEventListener('resize', () => { updateHudHeight(); });
+
+  const hasSave = loadAll();
+  if (hasSave) {
+    // 이어하기: 저장된 지역에서 시작
+    enterGameScreen();
+  } else {
+    initTitleScreen();
+  }
+  startLoop();
+}
+document.addEventListener('DOMContentLoaded', () => { try { uiBoot(); } catch (e) { /* 오류가 나도 화면은 유지 */ } });
