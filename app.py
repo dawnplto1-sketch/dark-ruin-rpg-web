@@ -10,7 +10,8 @@ from flask import Flask, jsonify, request, send_from_directory, abort
 app = Flask(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ZONES = {"town", "meadow", "dungeon1", "dungeon2"}
+ZONES = {"town", "meadow", "dungeon1", "dungeon2", "wasteland", "frostfield", "lavacave", "abyss"}
+TRANSFORMS = {"skeleton", "orc", "darkarcher", "darkknight", "darkmage", "flameknight", "ruinlord"}
 CLASSES = {"knight", "elf", "mage"}
 MAX_HIT = 800  # 1회 타격 상한 (비정상 과다 딜 방지)
 
@@ -54,6 +55,26 @@ def uid():
     # 헤더가 전혀 없는 아주 오래된 클라이언트: IP+User-Agent 기반 임시 식별
     raw = (request.headers.get("User-Agent", "") + "|" + (request.remote_addr or ""))
     return "anon:" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def poly_key_out(v):
+    if v is None:
+        return ""
+    if isinstance(v, int):
+        return "darkknight" if v else ""
+    s = str(v).strip()
+    if s in TRANSFORMS:
+        return s
+    if s in ("1", "True", "true"):
+        return "darkknight"
+    return ""
+
+
+def has_batchim(word):
+    ch = word[-1] if word else ""
+    if not ch or not ("가" <= ch <= "힣"):
+        return False
+    return (ord(ch) - 0xAC00) % 28 > 0
 
 
 def clean(s, maxlen):
@@ -134,7 +155,7 @@ def ensure_schema(conn):
           lv INTEGER,
           align INTEGER,
           enchant INTEGER,
-          poly INTEGER,
+          poly TEXT,
           hp_pct INTEGER,
           updated_at REAL
         );
@@ -292,7 +313,11 @@ def system_post():
         item = clean(data.get("item"), 28) or "장비"
         text = "%s님의 %s이(가) +%d 강화에 실패하여 증발했습니다…" % (nick, item, enh)
     elif t == "boss_kill":
-        text = "%s님이 성터의 군주를 처치했습니다!" % nick
+        boss = clean(data.get("boss"), 28) or "성터의 군주"
+        if boss == "성터의 군주":
+            text = "%s님이 성터의 군주를 처치했습니다!" % nick
+        else:
+            text = "%s님이 %s%s 처치했습니다!" % (nick, boss, "을" if has_batchim(boss) else "를")
     else:
         return jsonify(ok=False, error="알 수 없는 이벤트"), 400
     conn = get_db()
@@ -504,7 +529,13 @@ def presence_post():
     lv = to_int(data.get("lv"), 1, 90, 1)
     align = to_int(data.get("align"), -30000, 30000, 0)
     enchant = to_int(data.get("enchant"), 0, 9, 0)
-    poly = 1 if data.get("poly") else 0
+    poly_raw = data.get("poly")
+    if isinstance(poly_raw, str):
+        poly = poly_raw if poly_raw in TRANSFORMS else ""
+    elif poly_raw:
+        poly = "darkknight"  # 구버전 클라이언트(1) 호환
+    else:
+        poly = ""
     hp_pct = to_int(data.get("hp_pct"), 0, 100, 100)
     now = time.time()
     conn = get_db()
@@ -552,7 +583,7 @@ def presence_get():
                 "lv": int(r["lv"] or 1),
                 "align": int(r["align"] or 0),
                 "enchant": int(r["enchant"] or 0),
-                "poly": int(r["poly"] or 0),
+                "poly": poly_key_out(r["poly"]),
                 "hp_pct": int(r["hp_pct"] or 0),
             }
             for r in rows

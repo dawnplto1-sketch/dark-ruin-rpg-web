@@ -68,12 +68,13 @@
 
     <!-- 우상단: 미니맵 + 버튼 -->
     <div id="rightPanel">
-      <div id="minimapWrap"><canvas id="minimap" width="224" height="224"></canvas></div>
+      <div id="minimapWrap" role="button" tabindex="0" aria-label="지역 이동" title="지역 이동"><canvas id="minimap" width="224" height="224"></canvas></div>
       <div id="hudBtns">
         <button id="btnBag" class="hud-btn">가방</button>
         <button id="btnStats" class="hud-btn">스탯<i id="statDot" class="dot hidden"></i></button>
         <button id="btnChat" class="hud-btn">채팅<i id="chatDot" class="dot hidden"></i></button>
         <button id="btnSound" class="hud-btn">소리</button>
+        <button id="btnRegion" class="hud-btn region-btn" type="button">지역 이동</button>
         <button id="btnNewGame" class="hud-btn new-game-btn" type="button">새 게임</button>
       </div>
     </div>

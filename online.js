@@ -483,7 +483,7 @@ async function pushPresence() {
     nick: getNick(), cls: S.cls, zone: zone.id,
     x: Math.round(P.fx * 100) / 100, y: Math.round(P.fy * 100) / 100,
     lv: S.level, align: S.alignment || 0, enchant: enh,
-    poly: P.buffs.transform > 0 ? 1 : 0, hp_pct: Math.round(Math.max(0, Math.min(1, P.hp / (ST.maxHp || 1))) * 100)
+    poly: P.buffs.transform > 0 ? (P.transformKey || 'skeleton') : '', hp_pct: Math.round(Math.max(0, Math.min(1, P.hp / (ST.maxHp || 1))) * 100)
   };
   await apiFetch('api/presence', { method: 'POST', body: JSON.stringify(body) });
   const r2 = await apiFetch('api/presence?zone=' + zone.id);
@@ -507,7 +507,7 @@ function updatePeersFrom(list) {
     p.zone = pl.zone;
     p.tx = pl.x; p.ty = pl.y;
     p.lv = pl.lv || 1; p.align = pl.align || 0; p.enchant = pl.enchant || 0;
-    p.poly = pl.poly ? 1 : 0; p.hp_pct = pl.hp_pct == null ? 100 : pl.hp_pct;
+    p.poly = pl.poly || ''; p.hp_pct = pl.hp_pct == null ? 100 : pl.hp_pct;
     p.lastSeen = now;
   }
   ON.peers = ON.peers.filter(p => seen.has(p.key) || now - p.lastSeen < 4200);
@@ -525,10 +525,20 @@ function onlinePeersVisible() {
   if (!zone) return [];
   return ON.peers.filter(p => p.zone === zone.id);
 }
+function peerTransformOf(poly) {
+  if (!poly) return null;
+  if (typeof poly === 'string') {
+    if (TRANSFORMS[poly]) return TRANSFORMS[poly];
+    if (poly === '1') return TRANSFORMS.darkknight;
+    return null;
+  }
+  return poly ? TRANSFORMS.darkknight : null;
+}
 function drawPeer(ctx, p, t) {
   if (!CLASSES[p.cls]) return;
   const [px, py] = project(p.fx, p.fy);
-  const sprName = p.poly ? 'bknight' : CLASSES[p.cls].sprite;
+  const peerTf = peerTransformOf(p.poly);
+  const sprName = peerTf ? peerTf.sprite : CLASSES[p.cls].sprite;
   const moving = Math.abs(p.tx - p.fx) + Math.abs(p.ty - p.fy) > 0.02;
   const faceAng = moving ? Math.atan2(p.ty - p.fy, p.tx - p.fx) : (p.faceAng || Math.PI / 2);
   p.faceAng = faceAng;
@@ -540,7 +550,13 @@ function drawPeer(ctx, p, t) {
   ell(ctx, px, py, 13, 5.5, 'rgba(0,0,0,.38)');
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  if (p.poly) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ell(ctx, px, py - 20, 24, 28, 'rgba(140,60,130,0.22)'); ctx.restore(); }
+  if (peerTf) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ell(ctx, px, py - 3, 18, 8, peerTf.aura2 || peerTf.aura || 'rgba(150,80,140,0.26)');
+    ell(ctx, px, py - 20, 24, 28, peerTf.aura || 'rgba(140,60,130,0.22)');
+    ell(ctx, px, py - 20, 14, 20, peerTf.aura2 || peerTf.aura || 'rgba(170,80,90,0.2)');
+    ctx.restore();
+  }
   ctx.drawImage(spr, px - w / 2, py - h + 2 + bob, w, h);
   ctx.restore();
   // +5 이상 무기 오라

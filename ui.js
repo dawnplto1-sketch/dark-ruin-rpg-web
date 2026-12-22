@@ -299,7 +299,7 @@ function uiFrame(dt) {
     buffAcc = 0;
     const chips = $('buffChips');
     if (chips) {
-      const txt = ['haste', 'moveHaste', 'atkHaste', 'transform'].map(k => (P.buffs[k] > 0 ? Math.ceil(P.buffs[k]) : 0)).join(':');
+      const txt = ['haste', 'moveHaste', 'atkHaste'].map(k => (P.buffs[k] > 0 ? Math.ceil(P.buffs[k]) : 0)).join(':') + ':' + (P.buffs.transform > 0 ? Math.ceil(P.buffs.transform) + (P.transformKey || '') : 0);
       if (txt !== lastBuffText) {
         lastBuffText = txt;
         chips.textContent = '';
@@ -308,7 +308,12 @@ function uiFrame(dt) {
         if (P.buffs.haste > 0) chip('haste', `가속 ${fmtBuff(P.buffs.haste)}`, '가속 물약 · 지속 1시간(60분)');
         if (P.buffs.moveHaste > 0) chip('move-haste', `이동가속 ${fmtBuff(P.buffs.moveHaste)}`, '이동 가속 물약 · 지속 1시간(60분)');
         if (P.buffs.atkHaste > 0) chip('atk-haste', `공격가속 ${fmtBuff(P.buffs.atkHaste)}`, '공격 가속 물약 · 지속 1시간(60분)');
-        if (P.buffs.transform > 0) chips.appendChild(el('span', 'buff-chip transform', `변신 ${Math.ceil(P.buffs.transform)}초`));
+        if (P.buffs.transform > 0) {
+          const tfNow = (typeof activeTransform === 'function') ? activeTransform() : null;
+          const tchip = el('span', 'buff-chip transform', `변신 ${tfNow ? tfNow.name + ' ' : ''}${fmtBuff(P.buffs.transform)}`);
+          tchip.title = '변신 주문 · 지속 1시간(60분)';
+          chips.appendChild(tchip);
+        }
       }
     }
   }
@@ -1176,6 +1181,8 @@ function openGuard() {
       '조작: 왼쪽 아래 조이스틱으로 이동, 땅을 탭하면 그곳으로 걸어가지. 몬스터를 탭하면 대상을 고정하고, 공격 버튼(또는 Space·J)으로 베어 주게. 회피(Shift·K)는 무적 판정이야.',
       '훈련장의 허수아비는 레벨과 상관없이 언제든 경험치를 주지. 검을 익히기에 좋아.',
       '북문 포탈로 안개 초원(초원 필드)으로 나가면, 그 안의 포탈로 해골 묘실 1층과 검은 성터 2층이 이어진다네. 2층에는 「성터의 군주」가 잠들어 있지.',
+      '서쪽 관문 포탈은 잿빛 황무지, 동쪽 관문 포탈은 얼어붙은 협곡으로 이어진다네. 황무지 너머에는 용암 동굴, 협곡 너머에는 심연의 신전이 있지. 용암 동굴에는 「화염 군주 이그니스」, 심연의 신전에는 「심연의 제왕」이 군림하고 있으니 조심하게.',
+      '오른쪽 미니맵이나 「지역 이동」 버튼을 누르면 어느 지역이든 한 번에 이동할 수 있지. 변신 주문서는 10레벨마다 새로운 모습이 열리고 1시간(60분) 동안 유지된다네.',
       '무기는 +6까지 안전하지만 +7부터 실패하면 장비가 사라진다네. 대장장이에게 신중히 맡기게.'
     ];
     for (const s of lines) { const p = el('p', null, s); p.style.marginBottom = '8px'; box.appendChild(p); }
@@ -1187,6 +1194,130 @@ function openGuard() {
   });
 }
 function audioRef() { if (typeof audioInit === 'function') audioInit(); }
+
+/* ---------- 지역 이동 모달 (8개 지역 레벨 제한 없이 한 번에 즉시 이동) ---------- */
+function openRegionModal() {
+  if (typeof modalIsOpen === 'function' && modalIsOpen()) return;
+  audioInit(); sfx('ui');
+  showModal('지역 이동', buildRegionBody);
+}
+function buildRegionBody(body) {
+  body.appendChild(el('div', 'help-text region-help', '8개 지역을 레벨 제한 없이 한 번에 이동할 수 있습니다. 지역을 탭하면 즉시 이동합니다.'));
+  const grid = el('div', 'region-grid');
+  for (const zid of ZONE_MENU_ORDER) {
+    const z = ZONES[zid];
+    if (!z) continue;
+    const cur = !!(zone && zone.id === zid);
+    const card = el('button', 'region-card' + (cur ? ' current' : ''));
+    card.type = 'button'; card.dataset.zone = zid;
+    card.appendChild(el('span', 'region-ico ' + z.theme));
+    const meta = el('span', 'region-meta');
+    meta.appendChild(el('b', 'region-name', z.name));
+    meta.appendChild(el('span', 'region-sub', z.sub));
+    card.appendChild(meta);
+    card.appendChild(el('span', 'region-go' + (cur ? ' cur' : ''), cur ? '현재' : '이동'));
+    card.addEventListener('click', () => {
+      sfx('ui');
+      if (zone && zone.id === zid) { closeModal(); return; }
+      const from = zone ? zone.id : null;
+      closeModal();
+      travel(zid, { from });
+    });
+    grid.appendChild(card);
+  }
+  body.appendChild(grid);
+  body.appendChild(el('div', 'help-text', '지역을 이동해도 레벨·장비·골드·진행 상황은 그대로 유지됩니다.'));
+}
+
+/* ---------- 변신 선택 모달 (변신 주문서 · 10레벨마다 해금 · 지속 1시간) ---------- */
+function fmtClock(sec) { sec = Math.max(0, Math.ceil(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+function transformBonusText(tf) {
+  const p = [];
+  if (tf.atkPct) p.push('공격 +' + Math.round(tf.atkPct * 100) + '%');
+  p.push('공속 +' + Math.round((tf.atkSpd - 1) * 100) + '%');
+  p.push('이속 +' + Math.round((tf.moveSpd - 1) * 100) + '%');
+  if (tf.def) p.push('방어 +' + tf.def);
+  if (tf.crit) p.push('치명타 +' + Math.round(tf.crit * 100) + '%');
+  if (tf.mpReg) p.push('MP회복 +' + tf.mpReg);
+  if (tf.skillCost) p.push('스킬 MP -' + Math.round((1 - tf.skillCost) * 100) + '%');
+  return p.join(' · ');
+}
+function drawTransformPreview(cv, tf, unlocked, active) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const gr = g.createRadialGradient(W / 2, H * 0.72, 2, W / 2, H * 0.72, W * 0.7);
+  gr.addColorStop(0, active ? 'rgba(230,180,90,0.4)' : (unlocked ? 'rgba(140,110,180,0.35)' : 'rgba(70,60,60,0.3)'));
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const spr = getSprite(tf.sprite, false);
+  const s = Math.min((W - 8) / spr._w, (H - 8) / spr._h);
+  g.imageSmoothingEnabled = false;
+  if (!unlocked) g.globalAlpha = 0.42;
+  g.drawImage(spr, W / 2 - spr._w * s / 2, H - spr._h * s - 2, spr._w * s, spr._h * s);
+  g.globalAlpha = 1;
+}
+function openTransformModal() {
+  if (P.dead) return;
+  audioInit(); sfx('ui');
+  showModal('변신 — 모습 선택', buildTransformBody);
+}
+function buildTransformBody(body) {
+  const cur = (typeof activeTransform === 'function') ? activeTransform() : null;
+  const scCnt = S.scrolls.transform || 0;
+  const top = el('div', 'tf-top');
+  top.appendChild(el('span', null, `변신 주문서 ${scCnt}장 · 현재 레벨 Lv.${S.level}`));
+  body.appendChild(top);
+  const msgEl = el('div', 'tf-msg'); msgEl.id = 'tfMsg';
+  body.appendChild(msgEl);
+  if (cur) {
+    const ab = el('div', 'tf-active-box');
+    ab.appendChild(el('b', null, `변신 중: ${cur.name}`));
+    ab.appendChild(el('span', null, `남은 시간 ${fmtClock(P.buffs.transform)} · ${transformBonusText(cur)}`));
+    const rel = el('button', 'btn ghost tf-release', '변신 풀기');
+    rel.type = 'button'; rel.id = 'btnTransformRelease';
+    rel.addEventListener('click', () => { clearTransform(); refreshModal(); });
+    ab.appendChild(rel);
+    body.appendChild(ab);
+  }
+  body.appendChild(el('div', 'sec-title', '변신 목록 — 10레벨마다 새 변신이 열립니다'));
+  const grid = el('div', 'tf-grid');
+  for (const key of TRANSFORM_ORDER) {
+    const tf = TRANSFORMS[key];
+    const unlocked = S.level >= tf.lv;
+    const active = !!cur && cur.key === key;
+    const card = el('button', 'tf-card' + (unlocked ? '' : ' locked') + (active ? ' active' : ''));
+    card.type = 'button';
+    card.dataset.tf = key;
+    card.dataset.lv = String(tf.lv);
+    if (!unlocked) card.disabled = true;
+    const cv = document.createElement('canvas');
+    cv.className = 'tf-sprite' + (unlocked ? '' : ' locked');
+    cv.width = 56; cv.height = 64;
+    drawTransformPreview(cv, tf, unlocked, active);
+    card.appendChild(cv);
+    const meta = el('span', 'tf-meta');
+    const nmRow = el('span', 'tf-name-row');
+    nmRow.appendChild(el('b', 'tf-name', tf.name));
+    nmRow.appendChild(el('span', 'tf-lv ' + (unlocked ? 'open' : 'lock'), unlocked ? `Lv.${tf.lv} 해금` : `Lv.${tf.lv} 필요`));
+    meta.appendChild(nmRow);
+    meta.appendChild(el('span', 'tf-bonus', transformBonusText(tf)));
+    meta.appendChild(el('span', 'tf-desc', tf.desc));
+    meta.appendChild(el('span', 'tf-state ' + (active ? 'on' : (unlocked ? 'ready' : 'lock')), active ? '변신 중' : (unlocked ? (scCnt > 0 ? '이 모습으로 변신' : '변신 주문서 없음') : `Lv.${tf.lv} 필요`)));
+    card.appendChild(meta);
+    if (unlocked) {
+      card.addEventListener('click', () => {
+        const res = applyTransform(key);
+        if (res && res.ok) { sfx('ui'); closeModal(); }
+        else if (res && res.reason === 'no_scroll') { msgEl.textContent = '변신 주문서가 부족합니다. 잡화상인에게서 구매하거나 몬스터·보스 드롭으로 얻으세요.'; msgEl.className = 'tf-msg err'; }
+        else { msgEl.textContent = '지금은 변신할 수 없습니다.'; msgEl.className = 'tf-msg err'; }
+      });
+    }
+    grid.appendChild(card);
+  }
+  body.appendChild(grid);
+  body.appendChild(el('div', 'help-text', '변신 주문서 1장을 사용하면 선택한 모습으로 1시간(60분) 동안 변신합니다. 변신 중 다른 모습을 고르거나 다시 사용하면 60분으로 새로 채워집니다. 변신 보너스는 공격력·방어(AC)·치명타·MP 회복·공격속도·이동속도에 바로 반영됩니다.'));
+}
 
 /* ---------- 새 게임 (직업 선택 + 이름 입력 화면으로) ---------- */
 function resetToTitleForNewGame() {
@@ -1217,7 +1348,7 @@ function resetToTitleForNewGame() {
   P.cls = 'knight'; P.dead = false; P.hp = 1; P.mp = 1; P.fx = 15; P.fy = 15;
   P.vx = 0; P.vy = 0; P.atkT = 0; P.chain = 0; P.comboT = 0; P.attackAnim = null;
   P.dodgeT = 0; P.potionCd = 0; P.hurtFlash = 0; P.target = null; P.moveDest = null; P.path = null;
-  P.moving = false; P.volley = null; P.skillCd = [0, 0, 0];
+  P.moving = false; P.volley = null; P.skillCd = [0, 0, 0]; P.transformKey = null;
   P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 };
   MON = []; LOOT = []; PROJ = []; TEL = []; FX = []; PARTS = []; FLOATS = [];
   LOGS.length = 0;
@@ -1283,6 +1414,15 @@ function uiBoot() {
   const ngHud = $('btnNewGame'); if (ngHud) ngHud.addEventListener('click', openNewGame);
   const ngTitle = $('btnNewGameTitle'); if (ngTitle) ngTitle.addEventListener('click', openNewGame);
   const ngDeath = $('btnNewGameDeath'); if (ngDeath) ngDeath.addEventListener('click', openNewGame);
+  const regBtn = $('btnRegion'); if (regBtn) regBtn.addEventListener('click', openRegionModal);
+  const mmWrap = $('minimapWrap');
+  if (mmWrap) {
+    mmWrap.style.cursor = 'pointer';
+    mmWrap.setAttribute('role', 'button'); mmWrap.setAttribute('tabindex', '0'); mmWrap.setAttribute('aria-label', '지역 이동');
+    mmWrap.setAttribute('title', '지역 이동');
+    mmWrap.addEventListener('click', openRegionModal);
+    mmWrap.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') { ev.preventDefault(); openRegionModal(); } });
+  }
   $('interactBtn').addEventListener('click', () => { if (currentInteract) triggerInteract(currentInteract); });
   if (typeof onlineBoot === 'function') onlineBoot();
 

@@ -29,7 +29,7 @@ let P = {
   skillCd: [0, 0, 0], potionCd: 0, hurtFlash: 0, dead: false,
   target: null, moveDest: null, path: null, pathI: 0, stuckT: 0, pendingInteract: null,
   lastCombatT: -99, fountainLogged: false,
-  buffs: { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }, volley: null
+  buffs: { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }, transformKey: null, volley: null
 };
 let MON = [], LOOT = [], PROJ = [], TEL = [], FX = [], PARTS = [], FLOATS = [];
 const LOGS = [];
@@ -52,6 +52,50 @@ function itemName(item) {
   if (!item) return '';
   const b = ITEM_BASE[item.base];
   return b.name + (item.enh > 0 ? ' +' + item.enh : '');
+}
+/* ---------- 변신 헬퍼 (10레벨마다 해금 · 7단계) ---------- */
+function activeTransform() {
+  if (typeof P === 'undefined' || !P || !P.buffs || !(P.buffs.transform > 0)) return null;
+  return (typeof TRANSFORMS !== 'undefined' && P.transformKey && TRANSFORMS[P.transformKey]) ? TRANSFORMS[P.transformKey] : null;
+}
+function unlockedTransformCount(lv) {
+  let n = 0;
+  for (const k of TRANSFORM_ORDER) if (TRANSFORMS[k].lv <= lv) n++;
+  return n;
+}
+function applyTransform(key) {
+  if (P.dead) return { ok: false, reason: 'dead' };
+  const tf = TRANSFORMS[key];
+  if (!tf) return { ok: false, reason: 'unknown' };
+  if (S.level < tf.lv) return { ok: false, reason: 'locked' };
+  if ((S.scrolls.transform || 0) <= 0) { sfx('deny'); return { ok: false, reason: 'no_scroll' }; }
+  S.scrolls.transform--;
+  P.transformKey = key;
+  P.buffs.transform = TRANSFORM_DUR;
+  recalc(); clampVitals();
+  FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.6, t: 0, dur: 0.5, color: tf.ring || 'rgba(190,130,170,0.8)', fill: tf.aura || 'rgba(120,70,110,0.18)', lw: 4 });
+  FX.push({ type: 'burst', fx: P.fx, fy: P.fy, z: 20, r: 2, t: 0, dur: 0.45, color: tf.aura2 || 'rgba(170,90,110,0.5)' });
+  addFloat(P.fx, P.fy, 2.0, tf.name + ' 변신!', tf.floatColor || '#ffe0a0', 16, true);
+  sfx('buff'); sfx('warhorn'); vib([15, 40, 25]);
+  addLog(`변신 주문서를 사용했습니다! 1시간(60분) 동안 「${tf.name}」(으)로 변신합니다.`, '#e8a8d0');
+  saveAll();
+  if (typeof onlineSyncProfile === 'function') { try { onlineSyncProfile(); } catch (e) { } }
+  if (typeof pushPresence === 'function') { try { pushPresence(); } catch (e) { } }
+  return { ok: true, tf };
+}
+function clearTransform(quiet) {
+  const had = P.buffs.transform > 0;
+  const tf = activeTransform();
+  P.buffs.transform = 0; P.transformKey = null;
+  recalc(); clampVitals();
+  if (had && !quiet) {
+    addLog(tf ? `${tf.name} 변신을 풀었습니다.` : '변신을 풀었습니다.', '#b8a890');
+    addFloat(P.fx, P.fy, 1.8, '변신 해제', '#d8c8b0', 13);
+    sfx('ui');
+  }
+  saveAll();
+  if (typeof pushPresence === 'function') { try { pushPresence(); } catch (e) { } }
+  return had;
 }
 
 /* ---------- 오디오 ---------- */
@@ -241,13 +285,17 @@ function recalc() {
   if (S.cls === 'knight') atkRaw += est.STR * 0.6 + est.DEX * 0.15;
   else if (S.cls === 'elf') atkRaw += est.DEX * 0.6 + est.STR * 0.15;
   else atkRaw += est.INT * 0.65 + est.WIS * 0.15;
+  // 변신 보너스 (활성 변신이 있을 때만 — 공격력·방어(AC)·치명타·MP 회복에 반영)
+  const tf = activeTransform();
+  if (tf && tf.atkPct) atkRaw *= (1 + tf.atkPct);
   d.atk = Math.round(atkRaw * 10) / 10;
-  d.def = est.CON * 0.35 + lv * 0.4 + eb.def;
+  d.def = est.CON * 0.35 + lv * 0.4 + eb.def + (tf ? (tf.def || 0) : 0);
   d.ac = 10 - Math.round(d.def);
   d.crit = Math.min(0.5, 0.08 + est.DEX * 0.006 + wCrit + eb.crit);
+  if (tf) d.crit = Math.min(0.75, d.crit + (tf.crit || 0));
   d.mr = Math.min(60, eb.mr || 0);
   d.spd = c.spd;
-  d.mpRegen = 1.5 + est.WIS * 0.25;
+  d.mpRegen = 1.5 + est.WIS * 0.25 + (tf ? (tf.mpReg || 0) : 0);
   d.hpRegen = 1.0 + est.CON * 0.08;
   d.critMult = 1.75;
   d.weaponEnh = S.weapon ? S.weapon.enh : 0;
@@ -342,7 +390,7 @@ function loadZone(zid, fromZid, opts = {}) {
   for (const s of (zone.spawns || [])) zone.spawnState.push({ fx: s.fx, fy: s.fy, type: s.type, alive: null, timer: 0 });
   for (const st of zone.spawnState) spawnFromState(st, true);
   zone.bossState = null;
-  if (zone.boss) { zone.bossState = { alive: true, timer: 0 }; spawnMonster(zone.boss.type, zone.boss.fx, zone.boss.fy, MONSTERS.boss.lv, {}); }
+  if (zone.boss) { zone.bossState = { alive: true, timer: 0 }; const bd = MONSTERS[zone.boss.type] || MONSTERS.boss; spawnMonster(zone.boss.type, zone.boss.fx, zone.boss.fy, bd.lv, {}); }
   for (const sc of (zone.scarecrows || [])) spawnMonster('scar', sc.fx, sc.fy, 1, {});
   const pp = project(P.fx, P.fy); camWX = pp[0]; camWY = pp[1];
   const zi = ZONE_ORDER.indexOf(zid); if (zi > S.bestZone) S.bestZone = zi;
@@ -417,7 +465,8 @@ function moveSpeedNow() {
   let sp = ST.spd;
   if (P.buffs.haste > 0) sp *= 1.32;
   if (P.buffs.moveHaste > 0) sp *= 1.35;
-  if (P.buffs.transform > 0) sp *= 1.08;
+  const tf = activeTransform();
+  if (tf) sp *= tf.moveSpd;
   if (S.satiety <= 0) sp *= 0.9;
   if (P.volley) sp *= 0.85;
   return sp;
@@ -555,7 +604,9 @@ function tryPlayerAttack() {
   const step = (P.comboT > 0 && P.chain < 2) ? P.chain + 1 : 0;
   P.chain = step;
   P.comboT = step < 2 ? 0.85 : 0;
-  const haste = P.buffs.haste > 0 ? 1.35 : 1, trans = P.buffs.transform > 0 ? 1.25 : 1;
+  const haste = P.buffs.haste > 0 ? 1.35 : 1;
+  const tfAtk = activeTransform();
+  const trans = tfAtk ? tfAtk.atkSpd : 1;
   const atkHaste = P.buffs.atkHaste > 0 ? 1.35 : 1;
   const atkMul = haste * trans * atkHaste;
   P.atkT = c.atkInt / atkMul;
@@ -664,9 +715,10 @@ function killMonster(m, opts = {}) {
     FX.push({ type: 'burst', fx: m.fx, fy: m.fy, z: 24, r: 3.4, t: 0, dur: 0.6, color: 'rgba(255,120,50,0.6)' });
     FX.push({ type: 'ring', fx: m.fx, fy: m.fy, r: 3.4, t: 0, dur: 0.6, color: 'rgba(255,200,120,0.9)', lw: 4 });
     if (zone.bossState) { zone.bossState.alive = false; zone.bossState.timer = 75; }
-    if (typeof uiShowBanner === 'function') uiShowBanner('성터의 군주 처치!', '검은 성터의 어둠이 걷힙니다', 2.8, '#ffd27a');
-    addLog('성터의 군주를 처치했습니다! 전리품이 쏟아집니다!', '#ffd27a');
-    if (typeof onlineSystem === 'function') { try { onlineSystem('boss_kill', {}); } catch (e) { } }
+    const bmeta = MONSTERS[m.type] || {};
+    if (typeof uiShowBanner === 'function') uiShowBanner(`${m.name} 처치!`, bmeta.bossKillSub || '검은 성터의 어둠이 걷힙니다', 2.8, '#ffd27a');
+    addLog(`${m.name}${josa(m.name, '을', '를')} 처치했습니다! 전리품이 쏟아집니다!`, '#ffd27a');
+    if (typeof onlineSystem === 'function') { try { onlineSystem('boss_kill', { boss: m.name }); } catch (e) { } }
     if (typeof onlineSyncProfile === 'function') { try { onlineSyncProfile(); } catch (e) { } }
   }
   saveAll();
@@ -681,7 +733,9 @@ function useSkill(i) {
   if (!info) return;
   const btn = document.getElementById('btnSkill' + i);
   if (P.skillCd[i] > 0) { if (btn) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); } return; }
-  if (P.mp < info.mp) {
+  const tfSk = activeTransform();
+  const mpCost = Math.round(info.mp * ((tfSk && tfSk.skillCost) ? tfSk.skillCost : 1));
+  if (P.mp < mpCost) {
     addFloat(P.fx, P.fy, 1.6, '마나 부족', '#8fb4ff', 13);
     sfx('deny');
     if (btn) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); }
@@ -694,7 +748,7 @@ function useSkill(i) {
   P.aimX = Math.cos(ang); P.aimY = Math.sin(ang);
   P.lastCombatT = gTime;
   if (S.cls === 'knight' && i === 0) { // 방패 치기
-    P.mp -= info.mp; P.skillCd[0] = info.cd;
+    P.mp -= mpCost; P.skillCd[0] = info.cd;
     FX.push({ type: 'slash', fx: P.fx, fy: P.fy, ang, r: 1.9, half: 1.0, step: 2, t: 0, dur: 0.26, gold: true });
     FX.push({ type: 'ring', fx: P.fx + Math.cos(ang) * 0.9, fy: P.fy + Math.sin(ang) * 0.9, r: 1.3, t: 0, dur: 0.3, color: 'rgba(255,215,130,0.9)', lw: 3 });
     moveEnt(P, Math.cos(ang) * 0.25, Math.sin(ang) * 0.25);
@@ -702,7 +756,7 @@ function useSkill(i) {
     sfx('boom'); vib([20, 20, 30]);
     addLog('방패 치기! 적을 밀쳐내고 기절시킵니다.', '#ffe0a0');
   } else if (S.cls === 'knight' && i === 1) { // 회전 베기
-    P.mp -= info.mp; P.skillCd[1] = info.cd;
+    P.mp -= mpCost; P.skillCd[1] = info.cd;
     P.attackAnim = { type: 'atk', step: 2, t: 0, dur: 0.34 };
     FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 2.0, t: 0, dur: 0.34, color: 'rgba(255,225,160,0.95)', fill: 'rgba(255,200,120,0.14)', lw: 5 });
     FX.push({ type: 'slash', fx: P.fx, fy: P.fy, ang, r: 2.05, half: 1.25, step: 2, t: 0, dur: 0.3 });
@@ -715,7 +769,7 @@ function useSkill(i) {
     hitstop = Math.max(hitstop, 0.1); shake = Math.max(shake, 9); sfx('slash'); sfx('boom'); vib([15, 25, 35]);
     addLog('회전 베기!', '#ffe0a0');
   } else if (S.cls === 'elf' && i === 0) { // 뒤로 점프 사격
-    P.mp -= info.mp; P.skillCd[0] = info.cd;
+    P.mp -= mpCost; P.skillCd[0] = info.cd;
     P.dodgeT = 0.27; P.dodgeMax = 0.27; P.dodgeDX = -Math.cos(ang); P.dodgeDY = -Math.sin(ang); P.dodgeSpeed = 11.5;
     P.iframe = Math.max(P.iframe, 0.42);
     fireArrow(ang, 1.7);
@@ -724,12 +778,12 @@ function useSkill(i) {
     sfx('dodge'); sfx('bow'); vib(12);
     addLog('뒤로 점프 사격!', '#d8f0c0');
   } else if (S.cls === 'elf' && i === 1) { // 연사
-    P.mp -= info.mp; P.skillCd[1] = info.cd;
+    P.mp -= mpCost; P.skillCd[1] = info.cd;
     P.volley = { t: 1.15, acc: 0 };
     addLog('연사! 화살을 퍼붓습니다!', '#d8f0c0');
     sfx('warhorn'); vib(12);
   } else if (S.cls === 'mage' && i === 0) { // 화염구
-    P.mp -= info.mp; P.skillCd[0] = info.cd;
+    P.mp -= mpCost; P.skillCd[0] = info.cd;
     PROJ.push({
       kind: 'fireball', fx: P.fx + Math.cos(ang) * 0.5, fy: P.fy + Math.sin(ang) * 0.5, z: 24,
       vx: Math.cos(ang) * 7.8, vy: Math.sin(ang) * 7.8, life: 0.95, from: 'player', mult: 1.7, r: 0.32, aoe: 1.55, aoeMult: 1.7, hitSet: null
@@ -737,7 +791,7 @@ function useSkill(i) {
     FX.push({ type: 'flash', fx: P.fx, fy: P.fy, z: 26, r: 0.9, color: 'rgba(255,170,80,0.55)', t: 0, dur: 0.16 });
     sfx('fire'); vib(10);
   } else if (S.cls === 'mage' && i === 1) { // 서리 파동
-    P.mp -= info.mp; P.skillCd[1] = info.cd;
+    P.mp -= mpCost; P.skillCd[1] = info.cd;
     FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 2.25, t: 0, dur: 0.42, color: 'rgba(160,225,255,0.95)', fill: 'rgba(130,205,240,0.16)', lw: 5 });
     FX.push({ type: 'flash', fx: P.fx, fy: P.fy, z: 18, r: 1.4, color: 'rgba(170,225,255,0.4)', t: 0, dur: 0.28 });
     let hitAny = false;
@@ -750,7 +804,7 @@ function useSkill(i) {
     sfx('frost'); vib(12);
     addLog('서리 파동! 주변 적을 얼립니다.', '#bfe6ff');
   } else if (S.cls === 'mage' && i === 2) { // 치유 주문
-    P.mp -= info.mp; P.skillCd[2] = info.cd;
+    P.mp -= mpCost; P.skillCd[2] = info.cd;
     const heal = Math.round(ST.maxHp * 0.3);
     const before = P.hp; P.hp = Math.min(ST.maxHp, P.hp + heal);
     const got = Math.round(P.hp - before);
@@ -836,6 +890,12 @@ function usePotion(key) {
 }
 function useScroll(key) {
   if (P.dead) return;
+  if (key === 'transform') {
+    // 변신 주문서: 원하는 변신을 고르는 선택 모달을 연다 (지속 1시간 · 10레벨마다 해금)
+    audioInit(); sfx('ui');
+    if (typeof openTransformModal === 'function') openTransformModal();
+    return;
+  }
   if ((S.scrolls[key] || 0) <= 0) { sfx('deny'); addFloat(P.fx, P.fy, 1.6, SCROLLS[key].name + ' 없음', '#d8a080', 12); return; }
   audioInit();
   if (key === 'return') {
@@ -846,13 +906,6 @@ function useScroll(key) {
   } else if (key === 'teleport') {
     if (zone.safe) { addLog('마을에서는 순간이동할 수 없습니다.', '#d8a080'); sfx('deny'); return; }
     S.scrolls.teleport--; sfx('teleport'); randomWarp(); saveAll();
-  } else if (key === 'transform') {
-    S.scrolls.transform--; P.buffs.transform = 45;
-    FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.6, t: 0, dur: 0.5, color: 'rgba(190,130,170,0.8)', fill: 'rgba(120,70,110,0.18)', lw: 4 });
-    FX.push({ type: 'burst', fx: P.fx, fy: P.fy, z: 20, r: 2, t: 0, dur: 0.45, color: 'rgba(170,90,110,0.5)' });
-    sfx('buff'); sfx('warhorn'); vib([15, 40, 25]);
-    addLog('변신 주문서를 사용했습니다! 45초간 검은 기사로 변신합니다.', '#e8a8d0');
-    saveAll();
   }
 }
 function randomWarp() {
@@ -905,6 +958,34 @@ function spawnDrops(m) {
   const d = MONSTERS[m.type];
   const drops = [];
   if (m.boss) {
+    if (m.type === 'ignis') {
+      // 화염 군주 이그니스: 대량 골드 + 강화 주문서 + 희귀 장비/장신구 확정 드롭
+      drops.push({ kind: 'gold', amount: 420 }, { kind: 'gold', amount: 320 }, { kind: 'gold', amount: 240 }, { kind: 'gold', amount: 160 });
+      drops.push({ kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' });
+      drops.push({ kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' });
+      drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' });
+      drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'meat' });
+      drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
+      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt', 'armor']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
+    } else if (m.type === 'abyssking') {
+      // 심연의 제왕: 최상급 골드 + 강화 주문서 다량 + 희귀 장비/장신구 확정 드롭
+      drops.push({ kind: 'gold', amount: 620 }, { kind: 'gold', amount: 480 }, { kind: 'gold', amount: 360 }, { kind: 'gold', amount: 260 }, { kind: 'gold', amount: 180 });
+      drops.push({ kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' });
+      drops.push({ kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' });
+      drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' }, { kind: 'scroll', key: 'return' });
+      drops.push({ kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'orange' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'blue' }, { kind: 'potion', key: 'meat' });
+      drops.push({ kind: 'potion', key: 'move_haste' }, { kind: 'potion', key: 'atk_haste' });
+      drops.push({ kind: 'equip', item: rollEquip(['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(['armor', 'shirt', 'gloves', 'cloak', 'ring'], 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'cloak', 'gloves', 'shirt']), 'rare') });
+      drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
+    } else {
     drops.push({ kind: 'gold', amount: 280 }, { kind: 'gold', amount: 180 }, { kind: 'gold', amount: 110 });
     drops.push({ kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'weapon' }, { kind: 'scroll', key: 'armor' }, { kind: 'scroll', key: 'armor' });
     drops.push({ kind: 'scroll', key: 'transform' }, { kind: 'scroll', key: 'teleport' }, { kind: 'scroll', key: 'return' });
@@ -914,6 +995,7 @@ function spawnDrops(m) {
     // 보스 추가 드롭: 고급 장신구·방어구 확정 2종 (드롭 풀에 없는 희귀 등급은 고급으로 대체)
     drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'amulet', 'cloak', 'gloves', 'shirt', 'armor']), 'rare') });
     drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
+    }
   } else {
     const g0 = d.gold[0], g1 = d.gold[1];
     const total = Math.round((g0 + Math.floor(Math.random() * (g1 - g0 + 1))) * (1 + (S.stats.CHA || 10) * 0.004));
@@ -945,6 +1027,17 @@ function spawnDrops(m) {
     if (zid === 'meadow' && R() < 0.05) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'normal') });
     else if (zid === 'dungeon1' && R() < 0.07) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'advanced') });
     else if (zid === 'dungeon2' && R() < 0.09) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor']), R() < 0.25 ? 'rare' : 'advanced') });
+    // 신규 4개 지역 추가 드롭
+    // 황무지: 골드·물약·주문서(기본 풀) + 중~상급 장비
+    else if (zid === 'wasteland' && R() < 0.09) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.15 ? 'rare' : 'advanced') });
+    // 설원 협곡: 가속/마나 물약 + 고급~희귀 장비
+    else if (zid === 'frostfield') {
+      if (R() < 0.12) drops.push({ kind: 'potion', key: 'blue' });
+      if (R() < 0.05) drops.push({ kind: 'potion', key: 'haste' });
+      if (R() < 0.05) drops.push({ kind: 'potion', key: R() < 0.5 ? 'move_haste' : 'atk_haste' });
+      if (R() < 0.10) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced') });
+    } else if (zid === 'lavacave' && R() < 0.10) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced') });
+    else if (zid === 'abyss' && R() < 0.12) drops.push({ kind: 'equip', item: rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.55 ? 'rare' : 'advanced') });
   }
   // 모든 드롭은 잠깐(약 0.35~0.5초) 바닥에 튕긴 뒤 플레이어 쪽으로 자동으로 빨려 들어온다.
   for (let di = 0; di < drops.length; di++) {
@@ -1369,7 +1462,7 @@ function executeAttack(m, d) {
     }
     FX.push({ type: 'slash', fx: m.fx, fy: m.fy, ang: m.aimAng, r: def.r * 0.85, half: def.half, step: 0, t: 0, dur: 0.2, red: true });
     sfx('enemy_swing');
-    if (m.type === 'bknight' && !m.didFollow) {
+    if (d.ai === 'bknight' && !m.didFollow) {
       m.didFollow = true;
       const a2 = Math.atan2(P.fy - m.fy, P.fx - m.fx);
       m.aimAng = a2;
@@ -1466,7 +1559,7 @@ function updateMonster(m, dt) {
       moveEnt(m, m.dashX * m.dashSpeed * dt, m.dashY * m.dashSpeed * dt);
       if (!m.dashHit && Math.hypot(P.fx - m.fx, P.fy - m.fy) < P.r + m.r + 0.12) {
         m.dashHit = true;
-        if (damagePlayer(m.atk * m.dashMult, 'dash') && m.type === 'bknight') pushPlayer(Math.atan2(P.fy - m.fy, P.fx - m.fx), 2.5);
+        if (damagePlayer(m.atk * m.dashMult, 'dash') && d.ai === 'bknight') pushPlayer(Math.atan2(P.fy - m.fy, P.fx - m.fx), 2.5);
       }
       if (m.stateT <= 0 || (Math.abs(m.fx - px0) < 1e-4 && Math.abs(m.fy - py0) < 1e-4)) { m.state = 'recover'; m.stateT = 0.4; }
       break;
@@ -1475,14 +1568,15 @@ function updateMonster(m, dt) {
 }
 /* ---------- 보스: 성터의 군주 (2단계 패턴) ---------- */
 function bossEnrage(m) {
+  const bmeta = MONSTERS[m.type] || {};
   m.phase2 = true; m.enraged = true;
   cancelWindup(m);
   m.state = 'enrage'; m.stateT = 1.1;
   FX.push({ type: 'ring', fx: m.fx, fy: m.fy, r: 4.2, color: 'rgba(255,90,60,0.95)', fill: 'rgba(255,70,40,0.2)', t: 0, dur: 0.6 });
   FX.push({ type: 'burst', fx: m.fx, fy: m.fy, z: 24, r: 3.2, t: 0, dur: 0.5, color: 'rgba(255,80,50,0.55)' });
   shake = Math.max(shake, 12); sfx('roar'); vib([40, 40, 90]);
-  if (typeof uiShowBanner === 'function') uiShowBanner('성터의 군주 · 분노', '2단계 — 내려찍기 연속과 어둠의 탄막', 2.2, '#ff7a5a');
-  addLog('성터의 군주가 분노합니다! 공격이 거세집니다.', '#ff8a6a');
+  if (typeof uiShowBanner === 'function') uiShowBanner(`${m.name} · 분노`, '2단계 — 내려찍기 연속과 어둠의 탄막', 2.2, '#ff7a5a');
+  addLog(`${m.name}${josa(m.name, '이', '가')} 분노합니다! 공격이 거세집니다.`, '#ff8a6a');
 }
 function bossStartSlam(m, d, dur) {
   m.curKind = 'bslam'; m.curDef = { shape: 'circle', r: 1.95, dur, dmg: 1.3 };
@@ -1492,7 +1586,7 @@ function bossStartSlam(m, d, dur) {
   const tel = { shape: 'circle', fx: tfx, fy: tfy, r: 1.95, t: 0, dur, owner: m, kind: 'bslam' };
   TEL.push(tel); m.teleRef = tel;
   m.state = 'windup'; m.stateT = dur;
-  addLog('성터의 군주가 대검을 치켜듭니다! 붉은 자리를 피하세요!', '#ff9a7a');
+  addLog(`${m.name}${josa(m.name, '이', '가')} 대검을 치켜듭니다! 붉은 자리를 피하세요!`, '#ff9a7a');
   sfx('enemy_swing');
 }
 function bossStartCharge(m, d, ang) {
@@ -1500,7 +1594,7 @@ function bossStartCharge(m, d, ang) {
   const tel = { shape: 'line', fx: m.fx, fy: m.fy, ang, len: 9.0, wid: 1.15, t: 0, dur: 0.82, owner: m, kind: 'bcharge' };
   TEL.push(tel); m.teleRef = tel; m.aimAng = ang;
   m.state = 'windup'; m.stateT = 0.82;
-  addLog('성터의 군주가 돌진을 준비합니다! 옆으로 피하세요!', '#ff9a7a');
+  addLog(`${m.name}${josa(m.name, '이', '가')} 돌진을 준비합니다! 옆으로 피하세요!`, '#ff9a7a');
   sfx('enemy_swing');
 }
 function bossStartBolts(m, d) {
@@ -1508,7 +1602,8 @@ function bossStartBolts(m, d) {
   const tel = { shape: 'circle', fx: m.fx, fy: m.fy, r: 1.0, t: 0, dur: 0.62, owner: m, kind: 'bbolts' };
   TEL.push(tel); m.teleRef = tel; m.aimAng = Math.atan2(P.fy - m.fy, P.fx - m.fx);
   m.state = 'windup'; m.stateT = 0.62;
-  addLog('성터의 군주가 어둠의 기운을 모읍니다!', '#d08aff');
+  const bmeta = MONSTERS[m.type] || {};
+  addLog(`${m.name}${josa(m.name, '이', '가')} ${bmeta.boltLog || '어둠의 기운을 모읍니다!'}`, '#d08aff');
   sfx('magic');
 }
 function bossExecute(m, d) {
@@ -1542,9 +1637,9 @@ function updateBoss(m, dt, d, dist, angToP) {
     if (hd > 0.4) moveToward(m, Math.atan2(m.homeY - m.fy, m.homeX - m.fx), d.spd * spdMul, dt);
     if (!P.dead && dist < d.aggro) {
       m.aggro = true; m.state = 'chase'; m.cd = 1.0;
-      addLog('성터의 군주가 깨어났습니다!', '#ff8a6a');
+      addLog(`${d.name}${josa(d.name, '이', '가')} 깨어났습니다!`, '#ff8a6a');
       sfx('roar'); vib([30, 50, 40]);
-      if (typeof uiShowBanner === 'function') uiShowBanner('성터의 군주', '검은 성터의 지배자', 1.8, '#ff9a7a');
+      if (typeof uiShowBanner === 'function') uiShowBanner(d.name, d.bossSub || '검은 성터의 지배자', 1.8, d.bossColor || '#ff9a7a');
     }
     return;
   }
@@ -1615,11 +1710,12 @@ function updateSpawners(dt) {
     zone.bossState.timer -= dt;
     if (zone.bossState.timer <= 0) {
       const bs = zone.boss;
+      const bd = MONSTERS[bs.type] || MONSTERS.boss;
       if (Math.hypot(P.fx - bs.fx, P.fy - bs.fy) > 6) {
-        spawnMonster('boss', bs.fx, bs.fy, MONSTERS.boss.lv, {});
+        spawnMonster(bs.type, bs.fx, bs.fy, bd.lv, {});
         zone.bossState.alive = true;
-        addLog('성터의 군주가 다시 깨어났습니다!', '#ff8a6a');
-        if (typeof uiShowBanner === 'function') uiShowBanner('성터의 군주', '어둠이 다시 몰려옵니다', 1.6, '#ff9a7a');
+        addLog(`${bd.name}${josa(bd.name, '이', '가')} 다시 깨어났습니다!`, '#ff8a6a');
+        if (typeof uiShowBanner === 'function') uiShowBanner(bd.name, '어둠이 다시 몰려옵니다', 1.6, bd.bossColor || '#ff9a7a');
       } else zone.bossState.timer = 3;
     }
   }
@@ -1789,11 +1885,19 @@ function update(dt) {
     if (P.buffs[k] > 0) {
       P.buffs[k] = Math.max(0, P.buffs[k] - dt);
       if (P.buffs[k] <= 0) {
+        if (k === 'transform') {
+        const endedTf = activeTransform();
+        const tname = endedTf ? endedTf.name : '변신';
+        P.transformKey = null;
+        recalc(); clampVitals();
+        addLog(`${tname} 변신의 효과가 사라졌습니다.`, '#b8a890');
+        if (typeof pushPresence === 'function') { try { pushPresence(); } catch (e) { } }
+      } else {
         const endMsg = k === 'haste' ? '가속 물약의 효과가 사라졌습니다.'
           : k === 'moveHaste' ? '이동 가속 물약의 효과가 사라졌습니다.'
-          : k === 'atkHaste' ? '공격 가속 물약의 효과가 사라졌습니다.'
-          : '변신 주문의 효과가 사라졌습니다.';
+          : '공격 가속 물약의 효과가 사라졌습니다.';
         addLog(endMsg, '#b8a890');
+      }
       }
     }
   }
@@ -2051,14 +2155,14 @@ function startNewGame(clsId) {
   S.weapon = { uid: uidSeq++, kind: 'weapon', base: c.starterWeapon, cls: clsId, enh: 0 };
   S.armor = { uid: uidSeq++, kind: 'armor', base: 'a1', cls: 'any', enh: 0 };
   S.shirt = null; S.gloves = null; S.cloak = null; S.ring1 = null; S.ring2 = null; S.amulet = null;
-  P.cls = clsId; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
+  P.cls = clsId; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }; P.transformKey = null; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
   recalc();
   P.hp = ST.maxHp; P.mp = ST.maxMp;
   saveAll();
 }
 function continueGame() {
   if (!S.cls) return false;
-  P.cls = S.cls; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
+  P.cls = S.cls; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0 }; P.transformKey = null; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
   recalc(); clampVitals();
   P.hp = Math.max(1, P.hp);
   return true;

@@ -146,6 +146,183 @@ const SPRITES = {
       'obboSSSSobbo','...oSSSSo...','..oSSSSSSo..','..oSSSSSSo..','...oSSSSo...','....obbo....','....obbo....',
       '....obbo....','...obbbbo...'
     ]
+  },
+  /* ---------- 신규 몬스터 12종 도트 스프라이트 ---------- */
+  scorpion: {
+    pal: { o:'#1c100b', R:'#b05a30', r:'#7a3a22', d:'#4a2216', k:'#ffcf5a' },
+    rows: [
+      '..o...........','.oRo....oooo..','.oRko..oRRRRo.','..oRo.oRrrrro.','...oRooRrrrro.',
+      '..ooRrrrrrrrro','.oRRrkrrrkrrdo','oRRdro..odRRo.','oRdo......oRo.','.oo.......oo..'
+    ]
+  },
+  sandlizard: {
+    pal: { o:'#23160d', S:'#c9a262', s:'#a07a44', d:'#6e4e2a', k:'#2a1a10', w:'#f0dca8' },
+    rows: [
+      '.....oooo.....','...ooSSSSoo...','.ooSSsSSsSSoo.','oSSskSssskSsSo','oSssSsssssSddo',
+      '.oSSsSSSSSdo..','..oSSo..oSso..','..odo....odo..'
+    ]
+  },
+  emberimp: {
+    pal: { o:'#1e0c08', R:'#d84a24', r:'#9a2c18', Y:'#ffb84a', y:'#ffe08a', k:'#1a0a06', w:'#fff0c8', D:'#5a1a10' },
+    rows: [
+      '....o..o....','...oYooYo...','..oYYRRYYo..','..oRRRRRRo..','..oRkRRkRo..','..oRRwwRRo..',
+      '.ooRRRRRRoo.','.oRrRYYRrRo.','.oRrRRRRrRo.','..oRrrrrRo..','..oRR..RRo..','..oD....Do..',
+      '..oD....Do..','..oo....oo..'
+    ]
+  },
+  frostwolf: {
+    pal: { o:'#182430', W:'#e6f0f8', w:'#b9cfe0', b:'#7fa2bc', d:'#4d6b84', k:'#2b6fb8', n:'#1c2a38' },
+    rows: [
+      '...........oo.','..o.......oWWo','.oWo.....oWWWo','.oWWo...oWkWWo','.oWWWoooWWWWWo',
+      '..oWWWWWWWWWwo','..oWWWWWWWWwno','...owWWWWWwo..','...oww..owwo..','...ob....ob...','...oo....oo...'
+    ]
+  },
+  icespirit: {
+    pal: { o:'#0f1e2e', I:'#9ad8f0', i:'#5fa8d0', W:'#e8f8ff', b:'#3f7aa8', d:'#274f6e', k:'#ffffff' },
+    rows: [
+      '.....oo.....','....oWWo....','...oWIIWo...','..oWIkIIWo..','..oWIkIIWo..','..oWIIIiWo..',
+      '.ooWIIIIWoo.','.oWIiIIiIWo.','.oWiIiiIiWo.','..oWiiiiWo..','..oIiiiiIo..','...oIiiIo...',
+      '....oiio....','.....oo.....'
+    ]
+  },
+  frostgiant: {
+    pal: { o:'#142231', I:'#cfe6f4', i:'#8fb8d2', b:'#5a86a4', d:'#36607e', W:'#f2fbff', k:'#8fe0ff' },
+    rows: [
+      '.....oooooo.....','....oIIIIIIo....','...oIIiIIiIIo...','...oIkiIIikIo...','...oIiiiiiiIo...',
+      '....oIiiiiIo....','..ooIIiiiiIIoo..','.oIIIiIIIIiIIIo.','oIIbIiIIIIiIbIIo','oIIbIiIIIIiIbIIo',
+      'oWIbIiIIIIiIbIo.','.oIbIIiiiIIbIo..','..ooIIiiiiIIoo..','...oIIiiiiIIo...','...oIIo..oIIo...',
+      '...oIIo..oIIo...','..oIIIo..oIIIo..','..oIIbo..obIIo..','..oIIbo..obIIo..','..ooooo..ooooo..'
+    ]
+  },
+  flameimp: {
+    pal: { o:'#1f0b06', Y:'#ffe08a', y:'#ffb84a', O:'#f07a24', R:'#9a2c16', r:'#5a1810', k:'#3a1208', w:'#fff4d8' },
+    rows: [
+      '..y..oo..y..','..yYoYYoYy..','.oYYOOOOYYo.','.oYOkOOkOYo.','.oYOOwwOOYo.','..oOOOOOOo..',
+      '.ooRROORRoo.','.oRrOOOOrRo.','.oRrRRRRrRo.','..oRRrrRRo..','..oRR..RRo..','..oR....Ro..',
+      '..oo....oo..'
+    ]
+  },
+  lavagolem: {
+    pal: { o:'#120c0b', K:'#3a2c2a', k:'#241a18', L:'#ff8a30', l:'#ffcf6a', d:'#1e1514' },
+    rows: [
+      '.....oooooo.....','....oKKKKKKo....','...oKKlKKlKKo...','...oKkKKKKkKo...','...oKKLKKLKKo...',
+      '....oKKKKKKo....','..ooKKKKKKKKoo..','.oKKkKKKKKKkKKo.','oKKkKKlKKlKKkKKo','oKkKKKLKKLKKKkKo',
+      'oKkKKkKKKKkKKkKo','.oKKkKKLLKKkKKo.','..ooKKKkKKKoo...','...oKKo..oKKo...','...oKKo..oKKo...',
+      '..oKKKo..oKKKo..','..oKKKo..oKKKo..','..ooooo..ooooo..'
+    ]
+  },
+  hellhound: {
+    pal: { o:'#150a09', D:'#4a2420', d:'#2a1210', L:'#ff7a30', k:'#ffca4a' },
+    rows: [
+      '...........oo.','..o.......oDDo','.oDo.....oDkDo','.oDDo...oDDDDo','.oDDDoooDLLDDo',
+      '..oDDDDDDDDDdo','..oDDDDDDDDddo','...odDDDDDdo..','...odd..oddo..','...oDo...oDo..','...oo....oo...'
+    ]
+  },
+  abysstracker: {
+    pal: { o:'#0e0a14', P:'#3a2a52', p:'#241a34', V:'#8a5ad0', k:'#c8a0ff', G:'#9a8aa8' },
+    rows: [
+      '.....oooo.....','....oPPPPo....','...oPPVVPPo...','...oPkPPkPo...','...oPPppPPo...',
+      '..ooPPPPPPoo..','.oPpPPVVPPpPo.','.oPpPPPPPPpPo.','.oGpPPPPPPpGo.','..oPPpPPPPo...',
+      '...oPPppPPo...','...oPpoopPo...','...oPpo.oPo...','...oPPo.oPo...','...ooo..ooo...'
+    ]
+  },
+  fallenpaladin: {
+    pal: { o:'#0f0b14', A:'#4a3a66', a:'#2c2140', G:'#b89a54', g:'#6e5a30', k:'#c07aff' },
+    rows: [
+      '.o..oooooo..o.','ooAoAAAAAAoAoo','.oAAAAAAAAAAo.','..oAkkAAkkAo..','..oAAAAAAAAo..',
+      '..ooAggggAoo..','.oAAaAAAAaAAo.','.oAAaAGGAaAAo.','.oAAaAAAAaAAo.','.oAAaaGGaaAAo.',
+      '..oAaAAAAaAo..','..oAAaAAaAAo..','..oAaAAAAaAo..','..oAAo..oAAo..','..oAAo..oAAo..',
+      '..oAAo..oAAo..','..ooo....ooo..'
+    ]
+  },
+  voidmage: {
+    pal: { o:'#0c0814', P:'#4a3478', p:'#2c1e4c', V:'#b07af0', k:'#e8d0ff', d:'#1a1230', C:'#7fe0ff' },
+    rows: [
+      '....oooo....','...oPPPPo...','..oPPPPPPo..','..oPkkkkPo..','..oPkddkPo..','..oPPddPPo..',
+      '..oPPCCPPo..','.oPPPPPPPPo.','.oPpPPPPpPo.','.oPpPVVPpPo.','.oPpPPPPpPo.','.oPppPPppPo.',
+      '.oPppppppPo.','..oPppppPo..','..oPpoopPo..','...oo..oo...'
+    ]
+  },
+  /* ---------- 신규 보스 2종 도트 스프라이트 ---------- */
+  ignis: {
+    pal: { o:'#170b08', A:'#b8361e', a:'#6e1c12', k:'#ffe07a', g:'#e6b455', y:'#ff9a3a', Y:'#ffd66a', d:'#2c1612' },
+    rows: [
+      '...y..oooooo..y...','..yYyoAAAAAAoyYy..','..oYYAAAAAAAAYYo..','...oAAAAkkAAAAo...',
+      '...oAAAAAAAAAAo...','..oAAkkAAAAkkAAo..','..oAAAAAAAAAAAAo..','..oAAggggggggAAo..',
+      '..oAaggaggaggaAo..','...oAAAAAAAAAAo...','.oAAAoAAAAAAoAAAo.','.oAAAoAAggAAoAAAo.',
+      '.oAAAoAAggAAoAAAo.','.oAAAoAAAAAAoAAAo.','..oAAoAAAAAAoAAo..','..oAAoAgAAgAoAAo..',
+      '...ooAAggggAAoo...','....oAAAAAAAAo....','....oAAooooAAo....','....oAAo..oAAo....',
+      '....oAAo..oAAo....','....oAAo..oAAo....','...oAAAo..oAAAo...','...ooooo..ooooo...'
+    ]
+  },
+  abyssking: {
+    pal: { o:'#0b0812', A:'#4a3478', a:'#2a1d48', G:'#e0b455', g:'#8a6a34', V:'#c07aff', k:'#f0d8ff', d:'#1a1230' },
+    rows: [
+      '.....oooooooo.....','....oGGGGGGGGo....','...oGGgAAAAgGGo...','...oAkkAAAAkkAo...',
+      '...oAAAAAAAAAAo...','..oAAVVVVVVVVAAo..','..oAAVkkVVkkVAAo..','..oAAVVVVVVVVAAo..',
+      '..oAAggggggggAAo..','...oAAAAAAAAAAo...','.oAAAoAAAAAAoAAAo.','.oAAAoAAGGAAoAAAo.',
+      '.oAAAoAAGGAAoAAAo.','.oAAAoAAAAAAoAAAo.','..oAAoAAAAAAoAAo..','..oAAoAgAAgAoAAo..',
+      '...ooAAggggAAoo...','....oAAAAAAAAo....','....oAAooooAAo....','....oAAo..oAAo....',
+      '....oAAo..oAAo....','....oAAo..oAAo....','...oAAAo..oAAAo...','...ooooo..ooooo...'
+    ]
+  },
+  /* ---------- 변신 7단계 도트 스프라이트 (10레벨마다 해금) ---------- */
+  tskeleton: {
+    pal: { o:'#100f14', W:'#e6e2d0', w:'#b3ae98', d:'#1e1c24', b:'#3a4458', B:'#566684', k:'#8fe0ff' },
+    rows: [
+      '....oooo....','...oWWWWo...','..oWWWWWWo..','..oWkWWkWo..','..oWWddWWo..','...oWddWo...',
+      '..oobWWboo..','.oWWwWWwWWo.','.oWwwWWwwWo.','.oWbbbbbbWo.','..obBbbBbo..','..oWbWWbWo..',
+      '..oWW..WWo..','..oww..wwo..','..oWW..WWo..','..ooo..ooo..'
+    ]
+  },
+  torc: {
+    pal: { o:'#0f140c', G:'#6d9448', g:'#496a32', A:'#7a8290', a:'#4a525e', R:'#c83a2a', r:'#8a241a', k:'#ffe08a', w:'#f0ead2' },
+    rows: [
+      '....oooo....','...oGGGGo...','..oGGGGGGo..','..oGkGGkGo..','..oGwwwwGo..','...oGGGGo...',
+      '.oAAGGGGAAo.','oAAGGrrGGAAo','oAAGGrrGGAAo','.oAGGGGGGAo.','.oAAGGGGAAo.','..oGGGGGGo..',
+      '..oGaaaaGo..','..oGG..GGo..','..oGG..GGo..','..oaa..aao..','..ooo..ooo..'
+    ]
+  },
+  tdarkarcher: {
+    pal: { o:'#0c1010', D:'#26382c', d:'#16221b', K:'#3f5a44', k:'#d8a0ff', G:'#5a4a34', g:'#3a2f20' },
+    rows: [
+      '....oooo....','...oDDDDo...','..oDDDDDDo..','..oDkDDkDo..','..oDDddDDo..','...oDddDo...',
+      '..ooDDDDoo..','.oDKDDDDKDo.','.oDgDDDDgDo.','.oDgDDDDgDo.','..oDDDDDDo..','..oDDddDDo..',
+      '..oDD..DDo..','..odD..Ddo..','..oDD..DDo..','..ooo..ooo..'
+    ]
+  },
+  tdarkknight: {
+    pal: { o:'#0b0a0e', A:'#4a4654', a:'#2a2732', h:'#8a8796', k:'#ff5a4a', G:'#b89650', g:'#6e5a30', R:'#7a1c20' },
+    rows: [
+      '.o..oooo..o.','ooAoAAAAoAoo','.oAAAAAAAAo.','..oAkkkkAo..','..oAaAAaAo..','..ooAAAAoo..',
+      '.oAAaGGaAAo.','.oAaaGGaaAo.','.oAaaaaaaAo.','..oAaaaaAo..','..oaAAAAao..','..oaaaaaao..',
+      '..oAA..AAo..','..oaa..aao..','..oAA..AAo..','..oaa..aao..','..ooo..ooo..'
+    ]
+  },
+  tdarkmage: {
+    pal: { o:'#0d0914', P:'#5a3f96', p:'#35255c', V:'#9a6ae0', k:'#f0d0ff', G:'#c9a45a', g:'#6e5a30', d:'#1d1430' },
+    rows: [
+      '....oooo....','...oPPPPo...','..oPPPPPPo..','..oPddddPo..','..oPdkkdPo..','...oPddPo...',
+      '..oPVVVVPo..','.oPPGggGPPo.','.oPpPPPPpPo.','.oPpPVVPpPo.','.oPpPPPPpPo.','.oPppPPppPo.',
+      '.oPppppppPo.','..oPppppPo..','..oPp..pPo..','..ooo..ooo..'
+    ]
+  },
+  tflameknight: {
+    pal: { o:'#170a07', R:'#b83a22', r:'#7a2214', G:'#e6b455', g:'#8a6a30', Y:'#ffb84a', y:'#ffe08a', k:'#fff2c0' },
+    rows: [
+      '....y..y....','...yYooYy...','...oYYYYo...','..oRRRRRRo..','..oRkRRkRo..','..oRRggRRo..',
+      '...oRRRRo...','.oGGRRRRGGo.','.oRrRYYRrRo.','.oRrRYYRrRo.','..oRRGGRRo..','..oRRRRRRo..',
+      '..oRr..rRo..','..oRR..RRo..','..oRR..RRo..','..orr..rro..','..ooo..ooo..'
+    ]
+  },
+  truinlord: {
+    pal: { o:'#0b0812', V:'#5a3f96', v:'#35255c', G:'#e6c05a', g:'#8a6a30', Y:'#c89aff', y:'#f0d8ff', k:'#ffffff' },
+    rows: [
+      '...y.oooo.y...','..yYoGGGGoYy..','..oGGGGGGGGo..','...oVVVVVVo...','..oVVyVVyVVo..',
+      '..oVVvvvvVVo..','...oVVVVVVo...','.oGGVVVVVVGGo.','.oGvVVYYVVvGo.','.oGvVVYYVVvGo.',
+      '.oGvVVVVVVvGo.','..oVVvVVvVVo..','..oVVGGGGVVo..','..oVVvVVvVVo..','...oVVVVVVo...',
+      '...oVVooVVo...','...oVVooVVo...','..oVVo..oVVo..','..oGGo..oGGo..','..ooo....ooo..'
+    ]
   }
 };
 
@@ -313,8 +490,64 @@ const SCROLLS = {
   armor: { name: '방어구 강화 주문서', short: '방어서', w: 1.5, color: '#8fb0c9', desc: '대장장이에게 방어구 강화에 사용' },
   teleport: { name: '순간이동 주문서', short: '순간이', w: 1, color: '#8a7fd0', desc: '같은 지역의 무작위 장소로 워프' },
   return: { name: '귀환 주문서', short: '귀환', w: 1, color: '#6fa8e8', desc: '회색 마을로 즉시 귀환' },
-  transform: { name: '변신 주문서', short: '변신', w: 2, color: '#c06a8a', desc: '45초간 검은 기사로 변신 (공격속도 증가)' }
+  transform: { name: '변신 주문서', short: '변신', w: 2, color: '#c06a8a', desc: '1시간(60분)간 원하는 모습으로 변신 (10레벨마다 새 변신 해금)' }
 };
+
+/* ---------- 변신 7단계 (10레벨마다 해금 · 지속 1시간 3600초) ---------- */
+const TRANSFORM_DUR = 3600;
+const TRANSFORMS = {
+  skeleton: {
+    key: 'skeleton', name: '해골 병사', lv: 1, sprite: 'tskeleton', weaponKind: 'knight',
+    atkSpd: 1.12, moveSpd: 1.06, atkPct: 0.06, def: 1, crit: 0, mpReg: 0,
+    aura: 'rgba(190,220,250,0.16)', aura2: 'rgba(150,190,230,0.42)', ring: 'rgba(190,220,250,0.75)',
+    floatColor: '#cfe4ff',
+    desc: '뼈갑옷의 병사 — 공격속도·이동속도 소폭 증가'
+  },
+  orc: {
+    key: 'orc', name: '오크 투사', lv: 10, sprite: 'torc', weaponKind: 'knight',
+    atkSpd: 1.18, moveSpd: 1.08, atkPct: 0.20, def: 4, crit: 0.02, mpReg: 0,
+    aura: 'rgba(230,90,60,0.16)', aura2: 'rgba(200,70,45,0.42)', ring: 'rgba(240,110,80,0.75)',
+    floatColor: '#ffb49a',
+    desc: '근접 공격력·공격속도 상승 — 붉은 전투 도색의 묵직한 체형'
+  },
+  darkarcher: {
+    key: 'darkarcher', name: '암흑 궁수', lv: 20, sprite: 'tdarkarcher', weaponKind: 'elf',
+    atkSpd: 1.24, moveSpd: 1.18, atkPct: 0.12, def: 3, crit: 0.08, mpReg: 1,
+    aura: 'rgba(120,90,190,0.16)', aura2: 'rgba(140,90,210,0.40)', ring: 'rgba(170,120,240,0.75)',
+    floatColor: '#d8b8ff',
+    desc: '원거리 사격 — 이동속도·공격속도·치명타 상승, 후드와 활의 그림자'
+  },
+  darkknight: {
+    key: 'darkknight', name: '흑기사', lv: 30, sprite: 'tdarkknight', weaponKind: 'knight',
+    atkSpd: 1.22, moveSpd: 1.12, atkPct: 0.18, def: 14, crit: 0.04, mpReg: 0,
+    aura: 'rgba(150,40,50,0.18)', aura2: 'rgba(140,30,45,0.45)', ring: 'rgba(220,90,90,0.75)',
+    floatColor: '#ffb0a0',
+    desc: '어두운 갑주 — 방어력(AC)·공격속도·이동속도 상승'
+  },
+  darkmage: {
+    key: 'darkmage', name: '타락 마도사', lv: 40, sprite: 'tdarkmage', weaponKind: 'mage',
+    atkSpd: 1.26, moveSpd: 1.10, atkPct: 0.24, def: 6, crit: 0.06, mpReg: 6, skillCost: 0.85,
+    aura: 'rgba(150,80,220,0.18)', aura2: 'rgba(120,50,200,0.46)', ring: 'rgba(190,120,255,0.8)',
+    floatColor: '#e0b0ff',
+    desc: '보랏빛 로브와 지팡이 — 마법 공격력·MP 회복·공격속도 상승, 스킬 MP 소모 15% 감소'
+  },
+  flameknight: {
+    key: 'flameknight', name: '불꽃 기사', lv: 50, sprite: 'tflameknight', weaponKind: 'knight',
+    atkSpd: 1.30, moveSpd: 1.16, atkPct: 0.32, def: 18, crit: 0.10, mpReg: 2,
+    aura: 'rgba(255,120,40,0.20)', aura2: 'rgba(255,100,30,0.50)', ring: 'rgba(255,170,80,0.85)',
+    floatColor: '#ffd08a',
+    desc: '붉은 금빛 갑주와 화염 오라 — 공격력·공격속도·치명타·방어력 대폭 상승'
+  },
+  ruinlord: {
+    key: 'ruinlord', name: '성터의 지배자', lv: 60, sprite: 'truinlord', weaponKind: 'knight',
+    atkSpd: 1.38, moveSpd: 1.24, atkPct: 0.45, def: 28, crit: 0.16, mpReg: 5, skillCost: 0.80,
+    aura: 'rgba(170,100,255,0.22)', aura2: 'rgba(230,185,90,0.46)', ring: 'rgba(220,170,255,0.9)',
+    floatColor: '#ffe9a8',
+    desc: '보랏빛·금빛 최상급 오라 — 공속·이속·공격·AC·치명타 최강, 스킬 MP 소모 20% 감소'
+  }
+};
+const TRANSFORM_ORDER = ['skeleton', 'orc', 'darkarcher', 'darkknight', 'darkmage', 'flameknight', 'ruinlord'];
+function transformByKey(key) { return (typeof key === 'string' && key && TRANSFORMS[key]) ? TRANSFORMS[key] : null; }
 const QUICK_SLOTS = [
   { key: 'red', kind: 'potion' }, { key: 'orange', kind: 'potion' }, { key: 'blue', kind: 'potion' }, { key: 'haste', kind: 'potion' },
   { key: 'transform', kind: 'scroll' }, { key: 'teleport', kind: 'scroll' }, { key: 'return', kind: 'scroll' }, { key: 'meat', kind: 'potion' },
@@ -390,7 +623,86 @@ const MONSTERS = {
   },
   boss: {
     name: '성터의 군주', sprite: 'boss', artScale: 4.2, r: 0.52, lv: 14, hp: 1700, atk: 33, spd: 1.35,
-    exp: 700, gold: [450, 600], aggro: 7.5, atkRange: 2.0, cd: 1.6, ai: 'boss', boss: true
+    exp: 700, gold: [450, 600], aggro: 7.5, atkRange: 2.0, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#45151a', cloak2: '#5e1a1c', bossSub: '검은 성터의 지배자', bossColor: '#ff9a7a',
+    bossKillSub: '검은 성터의 어둠이 걷힙니다'
+  },
+  /* ---------- 잿빛 황무지 몬스터 3종 ---------- */
+  scorpion: {
+    name: '황무지 전갈', sprite: 'scorpion', artScale: 3.2, r: 0.34, lv: 11, lvMax: 12, hp: 165, atk: 22, spd: 1.5,
+    exp: 70, gold: [32, 55], aggro: 6.0, atkRange: 1.3, cd: 1.7, ai: 'cone', boss: false,
+    tele: { shape: 'cone', r: 1.35, half: 0.68, dur: 0.52, dmg: 1.15, knock: 2.2 }
+  },
+  sandlizard: {
+    name: '모래 도마뱀', sprite: 'sandlizard', artScale: 3.1, r: 0.32, lv: 12, lvMax: 13, hp: 190, atk: 24, spd: 1.7,
+    exp: 80, gold: [38, 64], aggro: 6.4, atkRange: 2.4, cd: 1.6, ai: 'lunge', boss: false,
+    tele: { shape: 'line', len: 2.8, wid: 0.7, dur: 0.5, dmg: 1.1, dashSpeed: 8.4 }
+  },
+  emberimp: {
+    name: '불꽃 도깨비', sprite: 'emberimp', artScale: 3.0, r: 0.28, lv: 13, lvMax: 14, hp: 175, atk: 27, spd: 1.35,
+    exp: 95, gold: [45, 78], aggro: 6.8, atkRange: 5.8, cd: 1.8, ai: 'archer', boss: false,
+    tele: { shape: 'line', len: 5.8, wid: 0.5, dur: 0.65, dmg: 1.1, projSpeed: 7.6 }
+  },
+  /* ---------- 얼어붙은 협곡 몬스터 3종 ---------- */
+  frostwolf: {
+    name: '설원 늑대', sprite: 'frostwolf', artScale: 3.1, r: 0.32, lv: 13, lvMax: 14, hp: 200, atk: 27, spd: 2.0,
+    exp: 100, gold: [48, 82], aggro: 6.4, atkRange: 2.4, cd: 1.5, ai: 'lunge', boss: false,
+    tele: { shape: 'line', len: 3.0, wid: 0.7, dur: 0.5, dmg: 1.15, dashSpeed: 8.8 }
+  },
+  icespirit: {
+    name: '얼음 정령', sprite: 'icespirit', artScale: 3.2, r: 0.3, lv: 14, lvMax: 15, hp: 180, atk: 30, spd: 1.3,
+    exp: 115, gold: [52, 88], aggro: 6.0, atkRange: 1.1, cd: 2.2, ai: 'ghost', boss: false, float: true,
+    tele: { shape: 'circle', r: 1.15, dur: 0.62, dmg: 1.2, teleport: 1.5 }
+  },
+  frostgiant: {
+    name: '서리 거인', sprite: 'frostgiant', artScale: 3.8, r: 0.42, lv: 15, lvMax: 16, hp: 340, atk: 36, spd: 1.1,
+    exp: 150, gold: [70, 110], aggro: 5.8, atkRange: 1.5, cd: 2.0, ai: 'slam', boss: false,
+    tele: { shape: 'circle', r: 1.45, dur: 0.9, dmg: 1.3, front: 0.65, knock: 4.4 }
+  },
+  /* ---------- 용암 동굴 몬스터 3종 + 보스 ---------- */
+  flameimp: {
+    name: '화염 임프', sprite: 'flameimp', artScale: 3.0, r: 0.28, lv: 16, lvMax: 17, hp: 230, atk: 33, spd: 1.45,
+    exp: 140, gold: [60, 100], aggro: 6.8, atkRange: 6.2, cd: 1.8, ai: 'archer', boss: false,
+    tele: { shape: 'line', len: 6.2, wid: 0.5, dur: 0.66, dmg: 1.1, projSpeed: 8.0 }
+  },
+  lavagolem: {
+    name: '용암 골렘', sprite: 'lavagolem', artScale: 3.9, r: 0.44, lv: 18, lvMax: 19, hp: 430, atk: 42, spd: 1.05,
+    exp: 200, gold: [90, 140], aggro: 5.8, atkRange: 1.55, cd: 2.1, ai: 'slam', boss: false,
+    tele: { shape: 'circle', r: 1.5, dur: 0.95, dmg: 1.35, front: 0.65, knock: 4.6 }
+  },
+  hellhound: {
+    name: '지옥 사냥개', sprite: 'hellhound', artScale: 3.1, r: 0.32, lv: 17, lvMax: 18, hp: 270, atk: 37, spd: 2.0,
+    exp: 165, gold: [72, 118], aggro: 6.8, atkRange: 2.5, cd: 1.5, ai: 'lunge', boss: false,
+    tele: { shape: 'line', len: 3.2, wid: 0.7, dur: 0.55, dmg: 1.25, dashSpeed: 9.4 }
+  },
+  ignis: {
+    name: '화염 군주 이그니스', sprite: 'ignis', artScale: 4.2, r: 0.54, lv: 20, hp: 3400, atk: 50, spd: 1.38,
+    exp: 1800, gold: [760, 980], aggro: 8.5, atkRange: 2.2, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#4a1c12', cloak2: '#7a2a16', bossSub: '용암 동굴의 불꽃 군주', bossColor: '#ff8a4a',
+    bossKillSub: '용암 동굴의 열기가 사그라듭니다', boltLog: '불꽃 기운을 모읍니다!'
+  },
+  /* ---------- 심연의 신전 몬스터 3종 + 보스 ---------- */
+  abysstracker: {
+    name: '심연 추적자', sprite: 'abysstracker', artScale: 3.3, r: 0.32, lv: 22, lvMax: 23, hp: 360, atk: 46, spd: 1.9,
+    exp: 230, gold: [95, 145], aggro: 6.8, atkRange: 2.5, cd: 1.5, ai: 'lunge', boss: false,
+    tele: { shape: 'line', len: 3.4, wid: 0.7, dur: 0.55, dmg: 1.25, dashSpeed: 9.6 }
+  },
+  fallenpaladin: {
+    name: '타락 성기사', sprite: 'fallenpaladin', artScale: 3.6, r: 0.36, lv: 23, lvMax: 24, hp: 500, atk: 50, spd: 1.45,
+    exp: 260, gold: [110, 165], aggro: 6.4, atkRange: 1.5, cd: 1.7, ai: 'bknight', boss: false, cloak: '#3a2a44',
+    tele: { shape: 'cone', r: 1.55, half: 0.76, dur: 0.55, dmg: 1.15, knock: 2.8 },
+    tele2: { shape: 'line', len: 3.8, wid: 0.68, dur: 0.62, dmg: 1.3, dashSpeed: 9.4 }
+  },
+  voidmage: {
+    name: '공허 마술사', sprite: 'voidmage', artScale: 3.1, r: 0.3, lv: 24, lvMax: 25, hp: 330, atk: 52, spd: 1.15,
+    exp: 270, gold: [115, 170], aggro: 7.4, atkRange: 1.2, cd: 2.3, ai: 'ghost', boss: false, float: true,
+    tele: { shape: 'circle', r: 1.2, dur: 0.65, dmg: 1.3, teleport: 2.0 }
+  },
+  abyssking: {
+    name: '심연의 제왕', sprite: 'abyssking', artScale: 4.4, r: 0.56, lv: 26, hp: 4600, atk: 58, spd: 1.45,
+    exp: 2600, gold: [1100, 1400], aggro: 8.5, atkRange: 2.2, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#2e1f45', cloak2: '#4a2e75', bossSub: '심연의 신전에 군림하는 제왕', bossColor: '#c89aff',
+    bossKillSub: '심연의 어둠이 가라앉습니다', boltLog: '공허의 기운을 모읍니다!'
   }
 };
 
@@ -437,13 +749,17 @@ function buildTown() {
     [3, 25, 3, 6], [9, 25, 5, 4], [32, 25, 5, 4], [37, 25, 4, 4],
     [3, 35, 4, 4], [10, 35, 6, 4], [20, 35, 7, 4], [32, 35, 6, 4], [40, 35, 4, 4]];
   for (const [x, y, w, h] of tufts) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (mget(m, i, j) === '.') mset(m, i, j, ';');
-  // 마을 포탈 (북문) 2x2
+  // 마을 포탈: 북문(안개 초원) / 서쪽 관문(잿빛 황무지) / 동쪽 관문(얼어붙은 협곡) 2x2
   mrect(m, 23, 2, 2, 2, 'P');
+  mrect(m, 2, 19, 2, 2, 'P');
+  mrect(m, 44, 19, 2, 2, 'P');
   return {
     id: 'town', name: '회색 마을', short: '회색 마을', sub: '안전지대', theme: 'town', safe: true,
     amb: 0.30, fog: false, w: W, h: H, grid: m.g,
     portals: [
-      { id: 'p_meadow', fx: 24, fy: 3, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' }
+      { id: 'p_meadow', fx: 24, fy: 3, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' },
+      { id: 'p_wasteland', fx: 3, fy: 20, target: 'wasteland', label: '잿빛 황무지로 이동', r: 1.05, color: '#d07a4a' },
+      { id: 'p_frostfield', fx: 45, fy: 20, target: 'frostfield', label: '얼어붙은 협곡으로 이동', r: 1.05, color: '#6fc4e8' }
     ],
     npcs: [
       { id: 'merchant', name: '잡화상인', sprite: 'merchant', fx: 17.9, fy: 19.4, label: '잡화상인과 대화' },
@@ -482,19 +798,21 @@ function buildMeadow() {
     [6, 38, 3, 4], [20, 38, 5, 3], [38, 38, 4, 3], [44, 24, 4, 3], [14, 20, 4, 3],
     [22, 14, 5, 2], [44, 44, 4, 3], [8, 6, 4, 3], [36, 20, 4, 2], [26, 20, 3, 3], [10, 40, 4, 3]];
   for (const [x, y, w, h] of tufts) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (mget(m, i, j) === '.') mset(m, i, j, ';');
-  // 포탈: 마을 귀환 (2x2 남서) / 던전 1층 입구 (2x2 북동)
+  // 포탈: 마을 귀환 (2x2 남서) / 던전 1층 입구 (2x2 북동) / 잿빛 황무지 (2x2 동쪽)
   mrect(m, 8, 47, 2, 2, 'P');
   mrect(m, 54, 5, 2, 2, 'P');
+  mrect(m, 59, 24, 2, 2, 'P');
   return {
     id: 'meadow', name: '안개 초원', short: '안개 초원', sub: '초원 필드', theme: 'meadow', safe: false,
     amb: 0.42, fog: true, w: W, h: H, grid: m.g,
     portals: [
       { id: 'p_town', fx: 9, fy: 48, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
-      { id: 'p_d1', fx: 55, fy: 6, target: 'dungeon1', label: '해골 묘실 1층으로 내려가기', r: 1.05, color: '#9a7fd0' }
+      { id: 'p_d1', fx: 55, fy: 6, target: 'dungeon1', label: '해골 묘실 1층으로 내려가기', r: 1.05, color: '#9a7fd0' },
+      { id: 'p_wasteland', fx: 60, fy: 25, target: 'wasteland', label: '잿빛 황무지로 이동', r: 1.05, color: '#d07a4a' }
     ],
     npcs: [], scarecrows: [], boss: null,
     entry: { fx: 10.2, fy: 48 },
-    entryFrom: { dungeon1: { fx: 53.4, fy: 7.2 }, town: { fx: 10.2, fy: 48 } },
+    entryFrom: { dungeon1: { fx: 53.4, fy: 7.2 }, town: { fx: 10.2, fy: 48 }, wasteland: { fx: 58.4, fy: 25 } },
     spawns: [
       { fx: 13, fy: 44, type: 'slime' }, { fx: 18, fy: 42, type: 'slime' }, { fx: 22, fy: 45, type: 'slime' },
       { fx: 11, fy: 34, type: 'slime' }, { fx: 24, fy: 35, type: 'slime' }, { fx: 17, fy: 28, type: 'slime' },
@@ -601,13 +919,213 @@ function buildDungeon2() {
   };
 }
 
+/* ---------- 신규 4개 지역 빌더 (내부 장애물 0 · 테두리 1칸 solid · 4096px 이하) ---------- */
+function fieldDecorRoll(x, y, seed) {
+  let h = (Math.imul(x + 19 + seed, 374761393) + Math.imul(y + 37 + seed, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13;
+  return ((h >>> 0) % 1000) / 1000;
+}
+function runeRing(m, cx, cy, r, ch) {
+  const n = Math.max(8, Math.round(r * 2 * Math.PI));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    mset(m, Math.floor(cx + Math.cos(a) * r), Math.floor(cy + Math.sin(a) * r), ch);
+  }
+}
+
+function buildWasteland() {
+  // 잿빛 황무지 64×54 — 붉은빛 마른 흙·균열 지형, 테두리 바위 1칸 외 내부 장애물 없음
+  const W = 64, H = 54;
+  const m = makeMap(W, H, '.');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, 'R'); mset(m, x, H - 1, 'R'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, 'R'); mset(m, W - 1, y, 'R'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const r = fieldDecorRoll(x, y, 11);
+    if (r < 0.10) m.g[y][x] = 'x'; else if (r < 0.16) m.g[y][x] = 'a'; else if (r < 0.20) m.g[y][x] = ';'; else if (r < 0.215) m.g[y][x] = '=';
+  }
+  // 재 먼지 길: 남서(마을) ↔ 서쪽(초원) ↔ 북동(용암 동굴)
+  mrect(m, 4, 21, 5, 1, ','); mrect(m, 8, 21, 1, 27, ',');
+  mrect(m, 8, 21, 51, 1, ','); mrect(m, 58, 9, 1, 13, ',');
+  // 포탈 2x2: 마을(남서) / 안개 초원(서쪽) / 용암 동굴(북동)
+  mrect(m, 7, 47, 2, 2, 'P');
+  mrect(m, 3, 20, 2, 2, 'P');
+  mrect(m, 57, 8, 2, 2, 'P');
+  return {
+    id: 'wasteland', name: '잿빛 황무지', short: '잿빛 황무지', sub: '황무지 필드', theme: 'wasteland', safe: false,
+    amb: 0.40, fog: false, w: W, h: H, grid: m.g,
+    particles: { kind: 'ash', count: 30 },
+    portals: [
+      { id: 'p_town', fx: 8, fy: 48, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
+      { id: 'p_meadow', fx: 4, fy: 21, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' },
+      { id: 'p_lavacave', fx: 58, fy: 9, target: 'lavacave', label: '용암 동굴로 들어가기', r: 1.05, color: '#ff6a3a' }
+    ],
+    npcs: [], scarecrows: [], boss: null,
+    entry: { fx: 8, fy: 46.2 },
+    entryFrom: { town: { fx: 8, fy: 46.2 }, meadow: { fx: 6, fy: 21 }, lavacave: { fx: 56.2, fy: 9 } },
+    spawns: [
+      { fx: 14, fy: 40, type: 'scorpion' }, { fx: 22, fy: 44, type: 'scorpion' }, { fx: 30, fy: 38, type: 'scorpion' },
+      { fx: 12, fy: 30, type: 'scorpion' }, { fx: 26, fy: 28, type: 'scorpion' }, { fx: 36, fy: 32, type: 'scorpion' },
+      { fx: 44, fy: 26, type: 'scorpion' }, { fx: 52, fy: 34, type: 'scorpion' }, { fx: 18, fy: 14, type: 'scorpion' },
+      { fx: 46, fy: 16, type: 'scorpion' },
+      { fx: 20, fy: 46, type: 'sandlizard' }, { fx: 34, fy: 44, type: 'sandlizard' }, { fx: 42, fy: 40, type: 'sandlizard' },
+      { fx: 16, fy: 36, type: 'sandlizard' }, { fx: 28, fy: 34, type: 'sandlizard' }, { fx: 40, fy: 22, type: 'sandlizard' },
+      { fx: 48, fy: 14, type: 'sandlizard' }, { fx: 54, fy: 20, type: 'sandlizard' }, { fx: 30, fy: 10, type: 'sandlizard' },
+      { fx: 24, fy: 12, type: 'emberimp' }, { fx: 38, fy: 8, type: 'emberimp' }, { fx: 50, fy: 30, type: 'emberimp' },
+      { fx: 56, fy: 40, type: 'emberimp' }, { fx: 12, fy: 44, type: 'emberimp' }, { fx: 44, fy: 48, type: 'emberimp' },
+      { fx: 60, fy: 16, type: 'emberimp' }, { fx: 10, fy: 24, type: 'emberimp' }
+    ]
+  };
+}
+
+function buildFrostfield() {
+  // 얼어붙은 협곡 64×54 — 설원·얼음 바닥, 테두리 1칸(서리 나무·바위) 외 내부 장애물 없음
+  const W = 64, H = 54;
+  const m = makeMap(W, H, '.');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, 'T'); mset(m, x, H - 1, 'T'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, 'T'); mset(m, W - 1, y, 'T'); }
+  for (let x = 2; x < W - 2; x += 3) { mset(m, x, 0, 'R'); mset(m, x, H - 1, 'R'); }
+  for (let y = 2; y < H - 2; y += 3) { mset(m, 0, y, 'R'); mset(m, W - 1, y, 'R'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const r = fieldDecorRoll(x, y, 23);
+    if (r < 0.11) m.g[y][x] = 'i'; else if (r < 0.17) m.g[y][x] = ';'; else if (r < 0.185) m.g[y][x] = '=';
+  }
+  // 눈길: 남서(마을) → 동쪽 → 북동(심연의 신전)
+  mrect(m, 8, 24, 1, 24, ','); mrect(m, 8, 24, 51, 1, ','); mrect(m, 58, 6, 1, 19, ',');
+  // 포탈 2x2: 마을(남서) / 심연의 신전(북동)
+  mrect(m, 7, 47, 2, 2, 'P');
+  mrect(m, 57, 5, 2, 2, 'P');
+  return {
+    id: 'frostfield', name: '얼어붙은 협곡', short: '얼어붙은 협곡', sub: '설원 협곡 필드', theme: 'frostfield', safe: false,
+    amb: 0.44, fog: true, fogColor: [190, 226, 255], fogAlpha: 0.14, w: W, h: H, grid: m.g,
+    particles: { kind: 'snow', count: 34 },
+    portals: [
+      { id: 'p_town', fx: 8, fy: 48, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
+      { id: 'p_abyss', fx: 58, fy: 6, target: 'abyss', label: '심연의 신전으로 들어가기', r: 1.05, color: '#b07af0' }
+    ],
+    npcs: [], scarecrows: [], boss: null,
+    entry: { fx: 8, fy: 46.2 },
+    entryFrom: { town: { fx: 8, fy: 46.2 }, abyss: { fx: 56.2, fy: 6.4 } },
+    spawns: [
+      { fx: 14, fy: 42, type: 'frostwolf' }, { fx: 22, fy: 46, type: 'frostwolf' }, { fx: 32, fy: 40, type: 'frostwolf' },
+      { fx: 12, fy: 32, type: 'frostwolf' }, { fx: 26, fy: 30, type: 'frostwolf' }, { fx: 38, fy: 34, type: 'frostwolf' },
+      { fx: 46, fy: 28, type: 'frostwolf' }, { fx: 54, fy: 38, type: 'frostwolf' }, { fx: 18, fy: 16, type: 'frostwolf' },
+      { fx: 44, fy: 16, type: 'frostwolf' },
+      { fx: 24, fy: 14, type: 'icespirit' }, { fx: 36, fy: 8, type: 'icespirit' }, { fx: 48, fy: 22, type: 'icespirit' },
+      { fx: 58, fy: 30, type: 'icespirit' }, { fx: 10, fy: 44, type: 'icespirit' }, { fx: 42, fy: 46, type: 'icespirit' },
+      { fx: 52, fy: 12, type: 'icespirit' }, { fx: 28, fy: 20, type: 'icespirit' }, { fx: 16, fy: 24, type: 'icespirit' },
+      { fx: 30, fy: 44, type: 'frostgiant' }, { fx: 40, fy: 40, type: 'frostgiant' }, { fx: 20, fy: 34, type: 'frostgiant' },
+      { fx: 50, fy: 32, type: 'frostgiant' }, { fx: 34, fy: 18, type: 'frostgiant' }, { fx: 12, fy: 10, type: 'frostgiant' },
+      { fx: 56, fy: 44, type: 'frostgiant' }, { fx: 46, fy: 48, type: 'frostgiant' }
+    ]
+  };
+}
+
+function buildLavacave() {
+  // 용암 동굴 62×52 — 검은 현무암 바닥·가장자리 용암 균열·붉은 발광 룬(전부 통행 가능한 바닥 연출)
+  const W = 62, H = 52;
+  const m = makeMap(W, H, '=');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, '#'); mset(m, x, H - 1, '#'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, '#'); mset(m, W - 1, y, '#'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const r = fieldDecorRoll(x, y, 31);
+    m.g[y][x] = r < 0.10 ? 'c' : r < 0.145 ? 'l' : r < 0.153 ? 'v' : '=';
+  }
+  // 가장자리 용암빛 균열(테두리 안쪽 1칸 라인 — 밟고 지나가는 바닥)
+  for (let x = 2; x < W - 2; x++) { mset(m, x, 1, 'l'); mset(m, x, H - 2, 'l'); }
+  for (let y = 2; y < H - 2; y++) { mset(m, 1, y, 'l'); mset(m, W - 2, y, 'l'); }
+  // 보스 아레나 룬 원형 + 발광 룬 문양
+  runeRing(m, 31.5, 15.5, 5, 'v');
+  runeRing(m, 31.5, 15.5, 2.5, 'v');
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; mset(m, Math.floor(31.5 + Math.cos(a) * 7.5), Math.floor(15.5 + Math.sin(a) * 7.5), 'v'); }
+  // 포탈 2x2: 남쪽 중앙(황무지 귀환) / 남서(회색 마을)
+  mrect(m, 30, 46, 2, 2, 'P');
+  mrect(m, 5, 46, 2, 2, 'P');
+  return {
+    id: 'lavacave', name: '용암 동굴', short: '용암 동굴', sub: '용암 던전 · 보스', theme: 'lavacave', safe: false,
+    amb: 0.68, fog: false, w: W, h: H, grid: m.g, indoor: true,
+    particles: { kind: 'ember', count: 28 },
+    portals: [
+      { id: 'p_wasteland', fx: 31, fy: 47, target: 'wasteland', label: '잿빛 황무지로 돌아가기', r: 1.05, color: '#d07a4a' },
+      { id: 'p_town', fx: 6, fy: 47, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' }
+    ],
+    npcs: [], scarecrows: [], boss: { fx: 31.5, fy: 15.5, type: 'ignis' },
+    entry: { fx: 31, fy: 45.4 },
+    entryFrom: { wasteland: { fx: 31, fy: 45.4 }, town: { fx: 31, fy: 45.4 }, meadow: { fx: 31, fy: 45.4 } },
+    spawns: [
+      { fx: 10, fy: 40, type: 'flameimp' }, { fx: 20, fy: 42, type: 'flameimp' }, { fx: 42, fy: 42, type: 'flameimp' },
+      { fx: 52, fy: 40, type: 'flameimp' }, { fx: 16, fy: 30, type: 'flameimp' }, { fx: 46, fy: 30, type: 'flameimp' },
+      { fx: 10, fy: 20, type: 'flameimp' }, { fx: 52, fy: 20, type: 'flameimp' },
+      { fx: 26, fy: 34, type: 'lavagolem' }, { fx: 36, fy: 34, type: 'lavagolem' }, { fx: 14, fy: 24, type: 'lavagolem' },
+      { fx: 48, fy: 24, type: 'lavagolem' }, { fx: 22, fy: 12, type: 'lavagolem' }, { fx: 40, fy: 12, type: 'lavagolem' },
+      { fx: 26, fy: 44, type: 'lavagolem' }, { fx: 38, fy: 44, type: 'lavagolem' },
+      { fx: 18, fy: 36, type: 'hellhound' }, { fx: 44, fy: 36, type: 'hellhound' }, { fx: 30, fy: 28, type: 'hellhound' },
+      { fx: 34, fy: 28, type: 'hellhound' }, { fx: 8, fy: 14, type: 'hellhound' }, { fx: 54, fy: 14, type: 'hellhound' },
+      { fx: 30, fy: 6, type: 'hellhound' }
+    ]
+  };
+}
+
+function buildAbyss() {
+  // 심연의 신전 66×54 — 고대 대리석·자수정빛 바닥·보랏빛 마법진 룬(전부 통행 가능한 바닥 연출)
+  const W = 66, H = 54;
+  const m = makeMap(W, H, '=');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, '#'); mset(m, x, H - 1, '#'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, '#'); mset(m, W - 1, y, '#'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const r = fieldDecorRoll(x, y, 47);
+    m.g[y][x] = r < 0.16 ? 'q' : r < 0.24 ? 'c' : r < 0.252 ? 'y' : '=';
+  }
+  // 보스 아레나 대형 보랏빛 마법진(원형 + 8방향 룬선)
+  runeRing(m, 33.5, 16.5, 6, 'y');
+  runeRing(m, 33.5, 16.5, 3, 'y');
+  runeRing(m, 33.5, 16.5, 1.5, 'y');
+  for (let i = 0; i < 8; i++) {
+    const ang = i * Math.PI / 4;
+    for (let d = 1.5; d <= 6; d += 1.5) mset(m, Math.floor(33.5 + Math.cos(ang) * d), Math.floor(16.5 + Math.sin(ang) * d), 'y');
+  }
+  // 네 모서리 작은 마법진
+  runeRing(m, 10.5, 10.5, 2.5, 'y'); runeRing(m, 56.5, 10.5, 2.5, 'y');
+  runeRing(m, 10.5, 43.5, 2.5, 'y'); runeRing(m, 56.5, 43.5, 2.5, 'y');
+  // 포탈 2x2: 남쪽 중앙(협곡 귀환) / 남서(회색 마을)
+  mrect(m, 32, 49, 2, 2, 'P');
+  mrect(m, 5, 49, 2, 2, 'P');
+  return {
+    id: 'abyss', name: '심연의 신전', short: '심연의 신전', sub: '심연 던전 · 보스', theme: 'abyss', safe: false,
+    amb: 0.76, fog: false, w: W, h: H, grid: m.g, indoor: true,
+    particles: { kind: 'mote', count: 26 },
+    portals: [
+      { id: 'p_frostfield', fx: 33, fy: 50, target: 'frostfield', label: '얼어붙은 협곡으로 돌아가기', r: 1.05, color: '#6fc4e8' },
+      { id: 'p_town', fx: 6, fy: 50, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' }
+    ],
+    npcs: [], scarecrows: [], boss: { fx: 33.5, fy: 16.5, type: 'abyssking' },
+    entry: { fx: 33, fy: 48.2 },
+    entryFrom: { frostfield: { fx: 33, fy: 48.2 }, town: { fx: 33, fy: 48.2 }, meadow: { fx: 33, fy: 48.2 } },
+    spawns: [
+      { fx: 10, fy: 42, type: 'abysstracker' }, { fx: 22, fy: 44, type: 'abysstracker' }, { fx: 44, fy: 44, type: 'abysstracker' },
+      { fx: 56, fy: 42, type: 'abysstracker' }, { fx: 16, fy: 32, type: 'abysstracker' }, { fx: 50, fy: 32, type: 'abysstracker' },
+      { fx: 10, fy: 22, type: 'abysstracker' }, { fx: 56, fy: 22, type: 'abysstracker' },
+      { fx: 28, fy: 36, type: 'fallenpaladin' }, { fx: 38, fy: 36, type: 'fallenpaladin' }, { fx: 14, fy: 26, type: 'fallenpaladin' },
+      { fx: 52, fy: 26, type: 'fallenpaladin' }, { fx: 24, fy: 14, type: 'fallenpaladin' }, { fx: 44, fy: 14, type: 'fallenpaladin' },
+      { fx: 28, fy: 46, type: 'fallenpaladin' }, { fx: 40, fy: 46, type: 'fallenpaladin' },
+      { fx: 18, fy: 38, type: 'voidmage' }, { fx: 48, fy: 38, type: 'voidmage' }, { fx: 32, fy: 30, type: 'voidmage' },
+      { fx: 36, fy: 26, type: 'voidmage' }, { fx: 8, fy: 14, type: 'voidmage' }, { fx: 58, fy: 14, type: 'voidmage' },
+      { fx: 32, fy: 6, type: 'voidmage' }
+    ]
+  };
+}
+
 const ZONES = {
   town: buildTown(),
   meadow: buildMeadow(),
   dungeon1: buildDungeon1(),
-  dungeon2: buildDungeon2()
+  dungeon2: buildDungeon2(),
+  wasteland: buildWasteland(),
+  frostfield: buildFrostfield(),
+  lavacave: buildLavacave(),
+  abyss: buildAbyss()
 };
-const ZONE_ORDER = ['town', 'meadow', 'dungeon1', 'dungeon2'];
+const ZONE_ORDER = ['town', 'meadow', 'dungeon1', 'dungeon2', 'wasteland', 'frostfield', 'lavacave', 'abyss'];
+const ZONE_MENU_ORDER = ['town', 'meadow', 'wasteland', 'frostfield', 'dungeon1', 'lavacave', 'dungeon2', 'abyss'];
 
 /* 지역별 맵 메타 후처리: 고체 타일 판정 */
 for (const zid in ZONES) {

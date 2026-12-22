@@ -63,21 +63,53 @@ const THEMES = {
   dungeon2: {
     base: { '=': ['#443c44', '#3d353d', '#4b424b'], 'c': ['#3e363e', '#383038', '#463d46'], 'm': ['#414038', '#3b3a33', '#48473e'] },
     seam: '#241f25', crack: '#1a161b', moss: '#3d4a30', blade: '#4a5a3a', flower: '#8a8a6a', speck: '#2e282f'
+  },
+  /* ---------- 신규 4개 지역 테마 ---------- */
+  wasteland: {
+    base: {
+      '.': ['#6a3c2a', '#74422e', '#603626'], ',': ['#8a5c40', '#95654a', '#7e5238'], ';': ['#754634', '#6b3f2e', '#7f4e3a'],
+      'x': ['#5a3024', '#663a2a', '#512a20'], 'a': ['#7a6458', '#706058', '#84706a'], '=': ['#7a5a48', '#6e5040', '#856450']
+    },
+    seam: '#4a3024', crack: '#2e1812', moss: '#6a4a36', blade: '#8a6a4a', bladeD: '#44281c', flower: '#d8a85a', speck: '#9a6a4a',
+    glow: '#ff7a3a', ash: '#b0a49a'
+  },
+  frostfield: {
+    base: {
+      '.': ['#c7d6e2', '#bfd0dd', '#d2e0eb'], ',': ['#aac6d8', '#9fbbce', '#b6d0e0'], ';': ['#d6e4ee', '#cbdce8', '#e0ecf4'],
+      'i': ['#8fc4dc', '#82b6cf', '#9dcee4'], '=': ['#9cb6c8', '#8fa9bc', '#a8c1d2']
+    },
+    seam: '#7e9ab0', crack: '#6d8ba3', moss: '#b8cfe0', blade: '#eef7ff', bladeD: '#a8c2d6', flower: '#ffffff', speck: '#7e9ab0',
+    glow: '#bfe8ff', ice: '#d8f0ff'
+  },
+  lavacave: {
+    base: {
+      '=': ['#2e2628', '#332a2c', '#282123'], 'c': ['#282022', '#2c2426', '#241d1f'],
+      'l': ['#3a1e18', '#34201c', '#42221a'], 'v': ['#2a1c22', '#301e24', '#261a20']
+    },
+    seam: '#181214', crack: '#0e0a0c', moss: '#3a2622', blade: '#4a3a3a', bladeD: '#2a2022', flower: '#ff7a3a', speck: '#3a3032',
+    glow: '#ff7a3a'
+  },
+  abyss: {
+    base: {
+      '=': ['#3f3450', '#463a59', '#392f49'], 'q': ['#5a4670', '#624d7a', '#544168'],
+      'c': ['#352b45', '#3b304c', '#30273f'], 'y': ['#3a2c52', '#41325c', '#342748']
+    },
+    seam: '#241c30', crack: '#1a1424', moss: '#43356a', blade: '#5a4a7a', bladeD: '#332a44', flower: '#b89aff', speck: '#4a3f60',
+    glow: '#b070ff'
   }
 };
 
 function groundCharOf(zone, tx, ty, c) {
-  const th = zone.theme;
+  const th = THEMES[zone.theme];
   if (zone.indoor) {
     if (c === '#') return null;
-    if (c === '=' || c === 'c' || c === 'm') return c;
-    if (c === 'P') return 'c';
+    if (th.base[c]) return c;
+    if (c === 'P') return th.base['c'] ? 'c' : '=';
     // 설비/기둥 등은 바닥 위에 놓인다
     return hash2(tx, ty, 3) < 0.5 ? '=' : 'c';
   }
-  if (c === '.' || c === ',' || c === '=' || c === ';' || c === '~') return c;
+  if (th.base[c]) return c;
   if (c === 'P') return '=';
-  if (c === 'H' || c === 'S') return ',';
   return '.';
 }
 
@@ -86,7 +118,7 @@ function drawGroundTile(g, tx, ty, ch, zone) {
   const cx = OX + (tx - ty) * TILE_W / 2;
   const cy = OY + (tx + ty + 1) * TILE_H / 2;
   const h1 = hash2(tx, ty, 1), h2 = hash2(tx, ty, 2), h3 = hash2(tx, ty, 7);
-  const cols = th.base[ch] || th.base['.'];
+  const cols = th.base[ch] || th.base['.'] || th.base['='] || ['#444'];
   const col = cols[Math.floor(h1 * cols.length) % cols.length];
   const pathD = () => { g.beginPath(); g.moveTo(cx, cy - 16.5); g.lineTo(cx + 32.5, cy); g.lineTo(cx, cy + 16.5); g.lineTo(cx - 32.5, cy); g.closePath(); };
   pathD(); g.fillStyle = col; g.fill();
@@ -111,7 +143,7 @@ function drawGroundTile(g, tx, ty, ch, zone) {
       g.fillRect(cx + (R(i + 10) - 0.5) * 46, cy + (R(i + 30) - 0.5) * 20, 2 + R(i + 50) * 2, 1.5);
       g.globalAlpha = 1;
     }
-  } else if (ch === '=' || ch === 'c' || ch === 'm') {
+  } else if (ch === '=' || ch === 'c' || ch === 'm' || ch === 'q') {
     // 석재 판: 안쪽 이음매
     g.strokeStyle = th.seam; g.lineWidth = 1.4; g.globalAlpha = 0.8;
     g.beginPath(); g.moveTo(cx, cy - 12.5); g.lineTo(cx + 24.5, cy); g.lineTo(cx, cy + 12.5); g.lineTo(cx - 24.5, cy); g.closePath(); g.stroke();
@@ -136,6 +168,10 @@ function drawGroundTile(g, tx, ty, ch, zone) {
     if (zone.indoor && h3 > 0.96) { // 뼈조각
       g.fillStyle = '#b9b19a'; g.fillRect(cx - 3, cy + 1, 6, 1.5); g.fillRect(cx + 3, cy - 1, 2, 2);
     }
+    if (ch === 'q' && h1 < 0.4) { // 자수정 대리석 반짝임
+      g.fillStyle = hexA(th.glow || '#b070ff', 0.55);
+      g.fillRect(cx - 4 + h2 * 9, cy - 2, 2.5, 2.5); g.fillRect(cx + 3 - h3 * 7, cy + 2, 2, 2);
+    }
   } else if (ch === '~') {
     g.strokeStyle = 'rgba(200,230,235,.28)'; g.lineWidth = 1.4;
     for (let i = 0; i < 2; i++) {
@@ -144,6 +180,55 @@ function drawGroundTile(g, tx, ty, ch, zone) {
     }
     g.fillStyle = 'rgba(20,40,46,.5)';
     g.fillRect(cx - 30, cy - 15.5, 60, 2);
+  } else if (ch === 'x' || ch === 'l') {
+    // 균열 지형(황무지 'x') / 용암빛 균열(용암 동굴 'l') — 바닥 연출, 통행 가능
+    const glow = th.glow || '#ff7a3a';
+    const isLava = ch === 'l';
+    g.strokeStyle = th.crack; g.lineWidth = 1.8; g.beginPath();
+    let px = cx - 15 + h1 * 9, py = cy - 4;
+    g.moveTo(px, py);
+    for (let i = 0; i < 4; i++) { px += 5 + R(i) * 7; py += (R(i + 5) - 0.5) * 10; g.lineTo(px, py); }
+    g.stroke();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    ell(g, cx, cy, isLava ? 24 : 18, isLava ? 11 : 8, hexA(glow, isLava ? 0.20 : 0.07));
+    g.strokeStyle = hexA(glow, isLava ? 0.85 : 0.34); g.lineWidth = isLava ? 2.1 : 1.3;
+    g.beginPath(); g.moveTo(cx - 12 + h1 * 8, cy - 2); g.lineTo(cx - 2, cy + 2); g.lineTo(cx + 8, cy - 1); g.lineTo(cx + 15, cy + 3); g.stroke();
+    if (isLava) {
+      g.strokeStyle = 'rgba(255,214,130,0.92)'; g.lineWidth = 1.1;
+      g.beginPath(); g.moveTo(cx - 10 + h1 * 6, cy); g.lineTo(cx - 1, cy + 2.5); g.lineTo(cx + 7, cy); g.stroke();
+      g.fillStyle = 'rgba(255,150,60,0.55)';
+      g.fillRect(cx - 4 + h2 * 20, cy - 2 + h3 * 4, 2.4, 2.4);
+    }
+    g.restore();
+  } else if (ch === 'a') {
+    // 잿빛 재 더미 패치
+    g.globalAlpha = 0.5; ell(g, cx + (h1 - 0.5) * 10, cy + (h2 - 0.5) * 4, 14 + h3 * 8, 5 + h3 * 2, th.ash || '#a89a90');
+    g.globalAlpha = 0.38;
+    g.fillStyle = th.ash || '#a89a90';
+    for (let i = 0; i < 6; i++) g.fillRect(cx + (R(i) - 0.5) * 36, cy + (R(i + 10) - 0.5) * 14, 2, 1.5);
+    g.globalAlpha = 1;
+  } else if (ch === 'i') {
+    // 얼음/빙판 바닥 — 유리질 광택과 푸른 기운
+    g.fillStyle = hexA(th.ice || '#d8f0ff', 0.16); ell(g, cx, cy, 27, 12, hexA(th.ice || '#d8f0ff', 0.16));
+    g.strokeStyle = 'rgba(235,248,255,.6)'; g.lineWidth = 1.2; g.beginPath();
+    g.moveTo(cx - 16 + h1 * 10, cy - 3); g.lineTo(cx - 4, cy + 2); g.lineTo(cx + 8, cy - 2); g.lineTo(cx + 18, cy + 3); g.stroke();
+    g.strokeStyle = 'rgba(110,160,200,.42)'; g.lineWidth = 1; g.beginPath();
+    g.moveTo(cx - 8 + h2 * 12, cy + 4); g.lineTo(cx + 2, cy + 1); g.lineTo(cx + 12, cy + 5); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(cx - 10 + h2 * 20, cy - 2 + h3 * 4, 3, 2);
+    g.fillStyle = 'rgba(120,175,210,.30)'; ell(g, cx + (h1 - 0.5) * 20, cy + (h2 - 0.5) * 8, 10, 4, 'rgba(120,175,210,.30)');
+  } else if (ch === 'v' || ch === 'y') {
+    // 발광 룬(용암 동굴 'v' 붉은 룬 / 심연의 신전 'y' 보랏빛 마법진 룬) — 바닥 연출, 통행 가능
+    const glow = th.glow || '#b070ff';
+    g.save(); g.globalCompositeOperation = 'lighter';
+    ell(g, cx, cy, 27, 12, hexA(glow, 0.12));
+    g.restore();
+    g.strokeStyle = hexA(glow, 0.85); g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx + 13, cy); g.lineTo(cx, cy + 9); g.lineTo(cx - 13, cy); g.closePath(); g.stroke();
+    g.strokeStyle = hexA(glow, 0.55); g.lineWidth = 1.2;
+    g.beginPath(); g.ellipse(cx, cy, 8, 4, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = hexA(glow, 0.85);
+    g.fillRect(cx - 1.5, cy - 5, 3, 10); g.fillRect(cx - 6, cy - 1.5, 12, 3);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; g.fillRect(cx + Math.cos(a) * 17 - 1.5, cy + Math.sin(a) * 8 - 1.5, 3, 3); }
   }
   g.restore();
 }
@@ -201,7 +286,9 @@ function makePropCanvas(kind, theme, extra) {
     const cols = isHw ? { top: '#7a6c58', l: '#4e4335', r: '#5f5242', line: '#332a20' }
       : theme === 'town' ? { top: '#7b7162', l: '#5a5246', r: '#6a6153', line: '#3f3930' }
         : theme === 'dungeon2' ? { top: '#4a4149', l: '#2e282f', r: '#3b333c', line: '#211c22' }
-          : { top: '#4d4840', l: '#302c27', r: '#3d3832', line: '#211d19' };
+          : theme === 'lavacave' ? { top: '#4a3432', l: '#241a19', r: '#332423', line: '#150e0e' }
+            : theme === 'abyss' ? { top: '#57466c', l: '#2f2540', r: '#3e3154', line: '#1c1528' }
+              : { top: '#4d4840', l: '#302c27', r: '#3d3832', line: '#211d19' };
     const N = [ax, ay - 16 - H], E = [ax + 32, ay - H], S = [ax, ay + 16 - H], W = [ax - 32, ay - H];
     poly(g, [W, S, [ax, ay + 16], [ax - 32, ay]], cols.l, cols.line, 1);
     poly(g, [S, E, [ax + 32, ay], [ax, ay + 16]], cols.r, cols.line, 1);
@@ -231,6 +318,17 @@ function makePropCanvas(kind, theme, extra) {
   } else if (kind === 'tree') {
     c.width = 96; c.height = 124; ax = 48; ay = 100;
     ell(g, 48, 100, 24, 9, 'rgba(0,0,0,.36)');
+    if (theme === 'frostfield') {
+      // 서리 덮인 설원 소나무
+      g.fillStyle = '#4a5a68'; g.fillRect(44, 62, 8, 40);
+      g.fillStyle = '#33424e'; g.fillRect(49, 62, 3, 40);
+      const snowBlobs = [[48, 44, 22], [34, 56, 15], [62, 56, 15], [40, 34, 14], [58, 35, 14], [48, 24, 13]];
+      for (const [x, y, r] of snowBlobs) { ell(g, x, y + 4, r, r * 0.92, '#1f3642'); }
+      for (const [x, y, r] of snowBlobs) { ell(g, x - 1, y, r - 1.5, r * 0.9, '#2f5360'); }
+      for (const [x, y, r] of [[42, 32, 11], [54, 42, 12], [34, 50, 8], [62, 50, 8], [46, 20, 8]]) ell(g, x, y, r, r * 0.8, '#4f7a86');
+      for (const [x, y, r] of [[48, 20, 10], [40, 29, 9], [57, 30, 9], [47, 39, 11], [34, 50, 7], [62, 50, 7]]) ell(g, x, y - 3, r, r * 0.62, '#d8eaf5');
+      for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#f0f8ff' : '#8fb5c8'; g.fillRect(22 + hash2(i, 1, 4) * 52, 18 + hash2(i, 2, 4) * 46, 2.5, 2.5); }
+    } else {
     g.fillStyle = '#4a3521'; g.fillRect(44, 62, 8, 40);
     g.fillStyle = '#352516'; g.fillRect(49, 62, 3, 40);
     g.fillStyle = '#4a3521'; g.fillRect(38, 76, 22, 4);
@@ -239,13 +337,19 @@ function makePropCanvas(kind, theme, extra) {
     for (const [x, y, r] of blobs) { ell(g, x - 1, y, r - 1.5, r * 0.9, '#33482c'); }
     for (const [x, y, r] of [[42, 32, 11], [54, 42, 12], [34, 50, 8], [62, 50, 8], [46, 20, 8]]) ell(g, x, y, r, r * 0.8, '#47633a');
     for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#5a7a48' : '#263f23'; g.fillRect(22 + hash2(i, 1, 4) * 52, 18 + hash2(i, 2, 4) * 46, 2.5, 2.5); }
+    }
   } else if (kind === 'rock') {
     c.width = 76; c.height = 68; ax = 38; ay = 54;
+    const rp = theme === 'wasteland' ? { main: '#7a4a36', line: '#3a2218', hi: '#9a6448', sh: '#5a3426', top: '#a87050', tuft: 'rgba(210,140,80,.5)' }
+      : theme === 'frostfield' ? { main: '#7f97ac', line: '#33485a', hi: '#a9c2d6', sh: '#5f7a90', top: '#d8e8f4', tuft: 'rgba(225,240,250,.75)' }
+      : { main: '#5c5a55', line: '#2f2d2a', hi: '#76746d', sh: '#46443f', top: '#4d4b47', tuft: 'rgba(90,106,69,.6)' };
     ell(g, 38, 54, 22, 8, 'rgba(0,0,0,.34)');
-    poly(g, [[18, 52], [24, 34], [36, 22], [50, 26], [60, 42], [56, 54], [36, 58]], '#5c5a55', '#2f2d2a', 1.4);
-    poly(g, [[24, 34], [36, 22], [50, 26], [42, 36], [30, 40]], '#76746d');
-    poly(g, [[50, 26], [60, 42], [56, 54], [44, 46]], '#46443f');
-    g.fillStyle = 'rgba(90,106,69,.6)'; g.fillRect(26, 46, 10, 3);
+    poly(g, [[18, 52], [24, 34], [36, 22], [50, 26], [60, 42], [56, 54], [36, 58]], rp.main, rp.line, 1.4);
+    poly(g, [[24, 34], [36, 22], [50, 26], [42, 36], [30, 40]], rp.hi);
+    poly(g, [[50, 26], [60, 42], [56, 54], [44, 46]], rp.sh);
+    g.fillStyle = rp.tuft; g.fillRect(26, 46, 10, 3);
+    if (theme === 'frostfield') { g.fillStyle = '#eef7ff'; g.fillRect(34, 24, 13, 4); g.fillRect(26, 35, 7, 3); }
+    if (theme === 'wasteland') { g.fillStyle = 'rgba(50,26,18,.55)'; g.fillRect(38, 34, 8, 2); g.fillRect(44, 44, 10, 2); }
   } else if (kind === 'coffin') {
     c.width = 84; c.height = 90; ax = 42; ay = 78;
     ell(g, 42, 78, 24, 9, 'rgba(0,0,0,.36)');
@@ -449,8 +553,26 @@ function buildLights(zone) {
   if (zone.fountain) L.push({ fx: zone.fountain.fx, fy: zone.fountain.fy, r: 3.6, col: [130, 210, 220], kind: 'water', ph: 0 });
   for (const p of zone.portals) {
     if (p.hidden) continue;
-    const rgb = p.color === '#6fb07a' ? [110, 190, 130] : p.color === '#9a7fd0' ? [150, 120, 215] : p.color === '#d06a5a' ? [215, 100, 80] : [230, 170, 90];
+    const rgb = p.color === '#6fb07a' ? [110, 190, 130] : p.color === '#9a7fd0' ? [150, 120, 215] : p.color === '#d06a5a' ? [215, 100, 80] : p.color === '#d8a85a' ? [230, 170, 90]
+      : (() => { const n = parseInt(String(p.color || '#e6aa5a').slice(1), 16); return isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [230, 170, 90]; })();
     L.push({ fx: p.fx, fy: p.fy, r: 2.6, col: rgb, kind: 'portal', ph: Math.random() * 10 });
+  }
+  // 신규 지역 바닥 발광 룬·균열 은은한 조명
+  if (zone.theme === 'lavacave' || zone.theme === 'abyss') {
+    for (let y = 1; y < zone.h - 1; y++) for (let x = 1; x < zone.w - 1; x++) {
+      const c = zone.grid[y][x];
+      if (c === 'v') L.push({ fx: x + 0.5, fy: y + 0.5, r: 1.9, col: [255, 110, 55], kind: 'rune', ph: Math.random() * 10 });
+      else if (c === 'y') L.push({ fx: x + 0.5, fy: y + 0.5, r: 2.0, col: [175, 110, 255], kind: 'rune', ph: Math.random() * 10 });
+      else if (c === 'l' && ((x * 7 + y * 13) % 11 === 0)) L.push({ fx: x + 0.5, fy: y + 0.5, r: 1.7, col: [255, 120, 60], kind: 'ember', ph: Math.random() * 10 });
+    }
+  } else if (zone.theme === 'frostfield') {
+    for (let y = 1; y < zone.h - 1; y++) for (let x = 1; x < zone.w - 1; x++) {
+      if (zone.grid[y][x] === 'i' && ((x * 5 + y * 11) % 23 === 0)) L.push({ fx: x + 0.5, fy: y + 0.5, r: 2.2, col: [120, 190, 255], kind: 'ice', ph: Math.random() * 10 });
+    }
+  } else if (zone.theme === 'wasteland') {
+    for (let y = 1; y < zone.h - 1; y++) for (let x = 1; x < zone.w - 1; x++) {
+      if (zone.grid[y][x] === 'x' && ((x * 5 + y * 11) % 29 === 0)) L.push({ fx: x + 0.5, fy: y + 0.5, r: 2.0, col: [255, 120, 60], kind: 'ember', ph: Math.random() * 10 });
+    }
   }
   return L;
 }
@@ -464,6 +586,8 @@ function buildMinimapBase(zone) {
   const sc = Math.min((224 - pad * 2) / w, (224 - pad * 2) / h);
   const offX = Math.round((224 - w * sc) / 2), offY = Math.round((224 - h * sc) / 2);
   g.fillStyle = 'rgba(12,10,8,.88)'; g.fillRect(0, 0, 224, 224);
+  const th = zone.theme;
+  const dungeonMinimap = th === 'dungeon1' || th === 'dungeon2' || th === 'lavacave' || th === 'abyss';
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = zone.grid[y][x];
     const isSolid = zone.solid[y * w + x] === 1;
@@ -477,9 +601,17 @@ function buildMinimapBase(zone) {
         }
         if (!nearFloor) continue;
       }
-      col = ch === '#' ? (zone.indoor ? '#4a4238' : '#6a6153') : (ch === '~' ? '#2f5a66' : '#4a4234');
+      if (th === 'wasteland') col = '#5a3424';
+      else if (th === 'frostfield') col = '#5f7f94';
+      else if (th === 'lavacave') col = '#241a1a';
+      else if (th === 'abyss') col = '#2c2240';
+      else col = ch === '#' ? (zone.indoor ? '#4a4238' : '#6a6153') : (ch === '~' ? '#2f5a66' : '#4a4234');
     } else {
-      if (zone.theme === 'dungeon1' || zone.theme === 'dungeon2') col = ch === 'P' ? '#8a8072' : '#625b50';
+      if (th === 'wasteland') col = ch === 'P' ? '#9a7a5e' : ch === ',' ? '#a8704c' : ch === '=' ? '#9a7a5e' : ch === 'x' ? '#6a3a28' : ch === 'a' ? '#9a8678' : '#8a5238';
+      else if (th === 'frostfield') col = ch === 'P' ? '#b6c8d6' : ch === ',' ? '#c2d9e6' : ch === 'i' ? '#7fb4d0' : ch === '=' ? '#b6c8d6' : '#9ab8cc';
+      else if (th === 'lavacave') col = ch === 'P' ? '#c06a4a' : (ch === 'l' || ch === 'v') ? '#a84a24' : ch === 'c' ? '#302426' : '#3a2c2e';
+      else if (th === 'abyss') col = ch === 'P' ? '#c8a8f0' : (ch === 'y' || ch === 'q') ? '#7a52b8' : ch === 'c' ? '#40345a' : '#4a3d60';
+      else if (dungeonMinimap) col = ch === 'P' ? '#8a8072' : '#625b50';
       else col = ch === '~' ? '#2f5a66' : (ch === ',' ? '#7a6448' : (ch === '=' || ch === 'P' ? '#9b9482' : '#5d6f45'));
     }
     g.fillStyle = col;
@@ -494,17 +626,73 @@ function miniPos(zone, fx, fy) {
   return [mb._offX + fx * mb._sc, mb._offY + fy * mb._sc];
 }
 
-/* ---------- 날씨/안개 (초원) ---------- */
-function drawFog(ctx, W, H, t) {
+/* ---------- 날씨/안개 (초원·설원) ---------- */
+function drawFog(ctx, W, H, t, tint, alpha) {
+  const c = tint || [190, 205, 200];
+  const a = alpha || 0.10;
   ctx.save();
   for (let i = 0; i < 5; i++) {
     const x = ((t * (8 + i * 2.2) + i * 260) % (W + 420)) - 160;
     const y = H * (0.2 + i * 0.15) + Math.sin(t * 0.4 + i) * 18;
     const r = 190 + i * 24;
     const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(190,205,200,0.10)');
-    gr.addColorStop(1, 'rgba(190,205,200,0)');
+    gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a})`);
+    gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
     ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+/* ---------- 지역별 은은한 대기 파티클(재·불티·눈·보랏빛 티끌) ---------- */
+function drawAmbient(ctx, zone, W, H, t) {
+  const ps = zone.particles; if (!ps) return;
+  const n = ps.count || 24;
+  ctx.save();
+  if (ps.kind === 'snow') {
+    for (let i = 0; i < n; i++) {
+      const sp = 0.6 + hash2(i, 1, 7) * 1.0;
+      const y = ((t * (22 + hash2(i, 2, 7) * 30) + hash2(i, 3, 7) * H) % (H + 20)) - 10;
+      const x = ((hash2(i, 4, 7) * W + Math.sin(t * 0.7 + i) * 26 + t * 10 * sp) % (W + 20)) - 10;
+      const sz = 1.6 + hash2(i, 5, 7) * 2.2;
+      ctx.fillStyle = `rgba(235,246,255,${0.30 + 0.22 * Math.sin(t * 1.4 + i * 2)})`;
+      ctx.fillRect(x, y, sz, sz);
+    }
+  } else if (ps.kind === 'ash') {
+    for (let i = 0; i < n; i++) {
+      const sp = 0.5 + hash2(i, 1, 9) * 0.8;
+      const y = H - (((t * (14 + hash2(i, 2, 9) * 22) + hash2(i, 3, 9) * H) % (H + 20)) - 10);
+      const x = ((hash2(i, 4, 9) * W + Math.sin(t * 0.9 + i * 1.7) * 22 + t * 6 * sp) % (W + 20)) - 10;
+      if (i % 4 === 0) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const sz = 1.4 + hash2(i, 5, 9) * 1.8;
+        ctx.fillStyle = `rgba(255,${130 + Math.round(hash2(i, 6, 9) * 60)},60,${0.34 + 0.24 * Math.sin(t * 2 + i)})`;
+        ctx.fillRect(x, y, sz, sz); ctx.restore();
+      } else {
+        const sz = 1.6 + hash2(i, 5, 9) * 2.2;
+        ctx.fillStyle = `rgba(182,170,158,${0.26 + 0.14 * Math.sin(t * 1.1 + i)})`;
+        ctx.fillRect(x, y, sz, sz);
+      }
+    }
+  } else if (ps.kind === 'ember') {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const ph = ((t * (0.16 + hash2(i, 1, 13) * 0.2) + hash2(i, 2, 13)) % 1);
+      const x = ((hash2(i, 3, 13) * W + Math.sin(t * 1.3 + i * 2) * 20) % W);
+      const y = H - ph * (H * 0.9);
+      const sz = (1.4 + hash2(i, 4, 13) * 2.0) * (0.6 + 0.4 * Math.sin(ph * Math.PI));
+      ctx.fillStyle = `rgba(255,${130 + Math.round(hash2(i, 5, 13) * 70)},50,${(1 - ph) * 0.5})`;
+      ctx.fillRect(x, y, sz, sz);
+    }
+  } else if (ps.kind === 'mote') {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const ph = ((t * (0.06 + hash2(i, 1, 15) * 0.08) + hash2(i, 2, 15)) % 1);
+      const x = hash2(i, 3, 15) * W + Math.sin(t * 0.5 + i * 2.3) * 34;
+      const y = H * (0.1 + hash2(i, 4, 15) * 0.8) + Math.sin(t * 0.8 + i) * 16 - ph * 30;
+      const sz = 1.4 + hash2(i, 5, 15) * 2.0;
+      ctx.fillStyle = `rgba(${150 + Math.round(hash2(i, 6, 15) * 60)},${90 + Math.round(hash2(i, 7, 15) * 60)},255,${0.20 + 0.20 * Math.sin(t * 1.6 + i)})`;
+      ctx.fillRect(x, y, sz, sz);
+    }
   }
   ctx.restore();
 }
@@ -623,8 +811,9 @@ function drawWeapon(ctx, px, py, ang, cls, enh, atkAnim, flip) {
 function drawPlayer(ctx, P, t) {
   const [px, py] = project(P.fx, P.fy);
   const cls = P.cls;
-  const transformed = P.buffs.transform > 0;
-  const sprName = transformed ? 'bknight' : CLASSES[cls].sprite;
+  const tf = (typeof activeTransform === 'function') ? activeTransform() : null;
+  const transformed = !!tf;
+  const sprName = transformed ? tf.sprite : CLASSES[cls].sprite;
   const s = 3.2;
   const aimTile = Math.atan2(P.aimY, P.aimX);
   const scx = Math.cos(aimTile) - Math.sin(aimTile);
@@ -656,11 +845,22 @@ function drawPlayer(ctx, P, t) {
     ctx.translate(px, py - 18); ctx.rotate(prog * Math.PI * 2); ctx.translate(-px, -(py - 18));
   }
   if (P.hurtFlash > 0) ctx.filter = 'brightness(2.6) saturate(0.5)';
-  // 변신 오라
+  // 변신 오라 (7단계별 색·기운이 구분된다)
   if (transformed) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ell(ctx, px, py - 20, 26, 30, 'rgba(120,60,90,0.20)');
-    ell(ctx, px, py - 20, 16, 22, 'rgba(170,80,80,0.16)');
+    const pulse = 1 + Math.sin(t * 6) * 0.06;
+    ell(ctx, px, py - 3, 19 * pulse, 9 * pulse, tf.aura2 || tf.aura || 'rgba(170,90,140,0.20)');
+    ell(ctx, px, py - 22, 24 * pulse, 30 * pulse, tf.aura || 'rgba(120,60,90,0.20)');
+    ell(ctx, px, py - 22, 13, 20, tf.aura2 || tf.aura || 'rgba(170,80,80,0.16)');
+    if (tf.key === 'flameknight' || tf.key === 'ruinlord' || tf.key === 'darkmage' || tf.key === 'darkknight') {
+      ctx.fillStyle = tf.floatColor || '#ffd08a';
+      for (let i = 0; i < 4; i++) {
+        const ph = ((t * 0.9 + i * 0.25) % 1);
+        ctx.globalAlpha = (1 - ph) * 0.55;
+        ctx.fillRect(px - 9 + i * 6 + Math.sin(t * 3 + i) * 3, py - 14 - ph * 34, 2.6, 2.6);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
   ctx.drawImage(spr, px - w / 2, py - h + 2 + bob, w, h);
@@ -668,8 +868,8 @@ function drawPlayer(ctx, P, t) {
   ctx.restore();
   // 무기
   if (P.dodgeT <= 0) {
-    const enh = transformed ? 7 : (ST.weaponEnh || 0);
-    drawWeapon(ctx, px, py + bob, aimTile, transformed ? 'knight' : cls, enh, P.attackAnim, flip);
+    const enh = ST.weaponEnh || 0;
+    drawWeapon(ctx, px, py + bob, aimTile, transformed ? (tf.weaponKind || 'knight') : cls, enh, P.attackAnim, flip);
   }
   // 스킬/공격 이펙트는 FX로 처리. 대상 표시
 }
@@ -685,13 +885,14 @@ function drawMonster(ctx, m, t) {
   const spr = getSprite(d.sprite, flip);
   const w = spr._w * s, h = spr._h * s;
   // 그림자
-  const shR = m.type === 'boss' ? 30 : (m.type === 'scar' ? 12 : 13);
+  const shR = m.boss ? 30 : (m.type === 'scar' ? 12 : 13);
   ell(ctx, px, py, shR, shR * 0.42, 'rgba(0,0,0,.42)');
-  // 망토 (보스/흑기사)
-  if (!m.dead && (m.type === 'boss' || m.type === 'bknight')) {
+  // 망토 (보스/흑기사/타락 기사 등)
+  const cloakCol = d.cloak || (m.type === 'bknight' ? '#33141a' : (m.type === 'boss' ? '#45151a' : null));
+  if (!m.dead && cloakCol) {
     const cw = w * 0.42, top = py - h + 16, bot = py + 2;
     ctx.save();
-    ctx.fillStyle = m.type === 'boss' ? (m.phase2 ? '#5e1a1c' : '#45151a') : '#33141a';
+    ctx.fillStyle = (m.phase2 && d.cloak2) ? d.cloak2 : cloakCol;
     ctx.beginPath();
     ctx.moveTo(px - cw * 0.7, top);
     ctx.lineTo(px + cw * 0.7, top);
@@ -716,8 +917,8 @@ function drawMonster(ctx, m, t) {
   let bob = 0, squashY = 1;
   if (d.ai === 'slam' && m.state === 'windup') { squashY = 1 - 0.12 * Math.min(1, m.stateT / 0.3); }
   if (m.type === 'slime') bob = -Math.abs(Math.sin(t * 5 + m.seed * 6)) * 5;
-  if (m.type === 'ghost') bob = -6 + Math.sin(t * 2.4 + m.seed * 5) * 3;
-  const elev = m.type === 'ghost' ? -8 : 0;
+  if (m.type === 'ghost' || d.float) bob = -6 + Math.sin(t * 2.4 + m.seed * 5) * 3;
+  const elev = (m.type === 'ghost' || d.float) ? -8 : 0;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (m.hitFlash > 0) ctx.filter = 'brightness(3.2) contrast(0.55)';
@@ -738,7 +939,7 @@ function drawMonster(ctx, m, t) {
   }
   // 체력 바
   if (!d.dummy && m.hp < m.maxHp && !d.boss) {
-    const bw = m.type === 'orc' || m.type === 'bknight' ? 34 : 28;
+    const bw = m.type === 'orc' || m.type === 'bknight' || m.r >= 0.36 ? 34 : 28;
     const bx = px - bw / 2, by = py - h - 10 + elev;
     ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
     ctx.fillStyle = '#7a1f18'; ctx.fillRect(bx, by, bw, 4);
@@ -1101,9 +1302,10 @@ function render() {
     const R = lt.r * 46 * zoom;
     if (sxp < -R || sxp > W + R || syp < -R || syp > H + R) continue;
     const fl = lt.kind === 'fire' ? (0.82 + 0.18 * Math.sin(gTime * 11 + lt.ph) + 0.06 * Math.sin(gTime * 23 + lt.ph * 2)) : (0.85 + 0.15 * Math.sin(gTime * 2 + lt.ph));
+    const inten = lt.kind === 'rune' ? 0.24 : lt.kind === 'ember' ? 0.42 : lt.kind === 'ice' ? 0.72 : 1;
     const gr = ctx.createRadialGradient(sxp, syp, 0, sxp, syp, R * fl);
-    gr.addColorStop(0, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.30 * fl})`);
-    gr.addColorStop(0.5, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.12 * fl})`);
+    gr.addColorStop(0, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.30 * fl * inten})`);
+    gr.addColorStop(0.5, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.12 * fl * inten})`);
     gr.addColorStop(1, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},0)`);
     ctx.fillStyle = gr; ctx.fillRect(sxp - R, syp - R, R * 2, R * 2);
   }
@@ -1135,8 +1337,10 @@ function render() {
   }
   ctx.restore();
 
-  // 초원 안개
-  if (zone.fog) drawFog(ctx, W, H, gTime);
+  // 초원 안개 / 설원 서리 안개
+  if (zone.fog) drawFog(ctx, W, H, gTime, zone.fogColor, zone.fogAlpha);
+  // 지역별 은은한 대기 파티클 (재·불티·눈·보랏빛 티끌)
+  if (zone.particles) drawAmbient(ctx, zone, W, H, gTime);
   // 피격 붉은 비네트 / 강화 섬광 등
   if (hurtVig > 0) {
     const a = Math.min(0.6, hurtVig * 0.75);
