@@ -328,7 +328,8 @@ const MONSTERS = {
 };
 
 /* ---------- 지역 맵 구성 ---------- */
-const SOLID_CHARS = { '#': 1, 'T': 1, 'R': 1, 'G': 1, 'I': 1, 'B': 1, 'H': 1, 'S': 1, 'f': 1, '~': 1 };
+/* 맵 바깥 테두리 경계 전용 타일(내부 이동 차단 장애물 없음): '#': 성벽/던전 벽, 'T': 테두리 나무, 'R': 테두리 바위 */
+const SOLID_CHARS = { '#': 1, 'T': 1, 'R': 1 };
 function isSolidChar(c) { return !!SOLID_CHARS[c]; }
 
 function makeMap(w, h, fill) {
@@ -355,25 +356,12 @@ function buildTown() {
   mrect(m, 1, 11, 28, 2, ',');
   mrect(m, 14, 1, 2, 22, ',');
   mrect(m, 11, 9, 8, 5, '='); // 광장 다시 덮기
-  // 분수 (2x2)
-  mrect(m, 14, 10, 2, 2, 'f');
-  // 집 4채
-  mrect(m, 4, 3, 5, 4, 'H'); mrect(m, 21, 3, 5, 4, 'H');
-  mrect(m, 3, 16, 5, 4, 'H'); mrect(m, 22, 16, 5, 4, 'H');
-  // 잡화상인 천막 / 대장장이 대장간
-  mrect(m, 7, 8, 3, 2, 'S');
-  mrect(m, 20, 8, 3, 2, 'S');
-  // 화로
-  mset(m, 11, 9, 'B'); mset(m, 18, 9, 'B'); mset(m, 11, 13, 'B'); mset(m, 18, 13, 'B');
-  // 나무
-  for (const [x, y] of [[2,2],[3,2],[27,2],[28,2],[2,22],[3,22],[27,22],[28,22],[10,4],[19,4],[10,21],[19,21],[5,8],[24,20],[2,14],[27,14]]) mset(m, x, y, 'T');
+  // 내부 장애물(분수·집·천막·대장간·화로·나무)은 모두 제거 — 바깥 성벽 테두리만 남긴다
   // 마을 포탈 (북문) 2x2
   mrect(m, 14, 2, 2, 2, 'P');
   return {
     id: 'town', name: '회색 마을', short: '회색 마을', sub: '안전지대', theme: 'town', safe: true,
     amb: 0.30, fog: false, w: 30, h: 24, grid: m.g,
-    houses: [{ x: 4, y: 3, w: 5, h: 4 }, { x: 21, y: 3, w: 5, h: 4 }, { x: 3, y: 16, w: 5, h: 4 }, { x: 22, y: 16, w: 5, h: 4 }],
-    stalls: [{ x: 7, y: 8, w: 3, h: 2, kind: 'shop' }, { x: 20, y: 8, w: 3, h: 2, kind: 'forge' }],
     portals: [
       { id: 'p_meadow', fx: 15, fy: 3, target: 'meadow', label: '안개 초원으로 이동', r: 1.05, color: '#6fb07a' }
     ],
@@ -387,6 +375,7 @@ function buildTown() {
     ],
     spawns: [], boss: null,
     entry: { fx: 15, fy: 15 },
+    // 회복 샘터: 장애물·오브젝트 없이 바닥 물빛 연출만 남긴다(game.js 회복 판정용 좌표)
     fountain: { fx: 15, fy: 11 }
   };
 }
@@ -398,20 +387,13 @@ function buildMeadow() {
   for (let y = 0; y < 28; y++) { mset(m, 0, y, 'T'); mset(m, 35, y, 'T'); }
   for (let i = 2; i < 34; i += 3) { mset(m, i, 0, 'R'); mset(m, i, 27, 'R'); }
   for (let i = 2; i < 26; i += 3) { mset(m, 0, i, 'R'); mset(m, 35, i, 'R'); }
-  // 연못 (동북쪽)
-  mrect(m, 25, 4, 7, 4, '~');
-  mset(m, 25, 4, '.'); mset(m, 31, 4, '.'); mset(m, 25, 7, '.'); mset(m, 31, 7, '.');
+  // 내부 장애물(연못·나무·바위)은 모두 제거 — 테두리 경계와 바닥 연출만 남긴다
   // 흙길: 남서 포탈 → 중앙 → 동쪽 던전 입구
   mrect(m, 6, 24, 10, 1, ','); mrect(m, 15, 15, 1, 10, ','); mrect(m, 15, 15, 13, 1, ',');
   mrect(m, 27, 10, 1, 6, ','); mrect(m, 27, 9, 3, 1, ',');
   // 키 큰 풀 군락
   const tufts = [[8,9,4,3],[20,19,5,3],[6,15,3,4],[22,11,4,2],[12,20,4,3],[30,18,3,4],[12,4,4,3],[18,6,3,2]];
   for (const [x, y, w, h] of tufts) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (mget(m, i, j) === '.') mset(m, i, j, ';');
-  // 나무·바위 산재
-  const trees = [[5,5],[9,4],[4,10],[7,19],[19,21],[24,17],[30,13],[31,22],[20,4],[12,8],[26,21],[17,2],[2,18],[33,5],[15,12],[9,14]];
-  for (const [x, y] of trees) if (!isSolidChar(mget(m, x, y)) && mget(m, x, y) !== 'P') mset(m, x, y, 'T');
-  const rocks = [[14,9],[22,8],[6,22],[29,15],[11,18],[18,13],[24,24],[3,14],[30,10],[16,5]];
-  for (const [x, y] of rocks) if (mget(m, x, y) === '.') mset(m, x, y, 'R');
   // 포탈: 마을 귀환 (2x2 남서) / 던전 1층 입구 (2x2 북동)
   mrect(m, 4, 23, 2, 2, 'P');
   mrect(m, 28, 3, 2, 2, 'P');
@@ -435,24 +417,26 @@ function buildMeadow() {
   };
 }
 
+/* 던전 바닥 장식(균열 'c' / 이끼 'm' / 석재 '=') — 전부 통행 가능한 배경 타일 */
+function floorDecorTile(x, y) {
+  let h = (Math.imul(x + 17, 374761393) + Math.imul(y + 31, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13;
+  const r = (h >>> 0) % 100;
+  if (r < 7) return 'c';
+  if (r < 12) return 'm';
+  return '=';
+}
+
 function buildDungeon1() {
-  const m = makeMap(34, 28, '#');
-  // 입구 방 (남쪽)
-  mrect(m, 15, 22, 6, 4, '='); mrect(m, 16, 23, 4, 2, 'c');
-  // 북쪽 회랑 → 중앙 홀
-  mrect(m, 17, 16, 2, 6, '=');
-  mrect(m, 12, 11, 10, 5, '='); mrect(m, 14, 12, 6, 3, 'c'); mset(m, 13, 11, 'm'); mset(m, 20, 15, 'm'); mset(m, 12, 15, 'm');
-  // 홀 기둥 · 화로
-  mset(m, 13, 12, 'I'); mset(m, 20, 12, 'I'); mset(m, 13, 14, 'I'); mset(m, 20, 14, 'I');
-  mset(m, 12, 11, 'B'); mset(m, 21, 11, 'B'); mset(m, 12, 15, 'B'); mset(m, 21, 15, 'B');
-  // 서쪽 회랑 → 서쪽 석실
-  mrect(m, 6, 13, 6, 2, '='); mrect(m, 2, 11, 5, 5, '='); mset(m, 3, 12, 'm'); mset(m, 5, 14, 'c');
-  mset(m, 3, 13, 'G'); mset(m, 5, 12, 'G'); mset(m, 2, 11, 'B');
-  // 동쪽 회랑 → 동쪽 계단실
-  mrect(m, 22, 13, 6, 2, '='); mrect(m, 28, 10, 5, 6, '='); mset(m, 28, 10, 'B'); mset(m, 32, 15, 'B'); mset(m, 29, 11, 'c');
-  // 북쪽 회랑 → 북쪽 석실
-  mrect(m, 16, 5, 2, 6, '='); mrect(m, 12, 2, 10, 4, '='); mset(m, 14, 3, 'c'); mset(m, 19, 3, 'c');
-  mset(m, 13, 2, 'G'); mset(m, 20, 2, 'G'); mset(m, 15, 4, 'G'); mset(m, 18, 4, 'G'); mset(m, 12, 5, 'B'); mset(m, 21, 5, 'B');
+  // 내부 벽·기둥·화로·관 없이 사방이 트인 석재 바닥 — 바깥 테두리 벽만 남긴다
+  const m = makeMap(34, 28, '=');
+  for (let x = 0; x < 34; x++) { mset(m, x, 0, '#'); mset(m, x, 27, '#'); }
+  for (let y = 0; y < 28; y++) { mset(m, 0, y, '#'); mset(m, 33, y, '#'); }
+  for (let y = 1; y < 27; y++) for (let x = 1; x < 33; x++) mset(m, x, y, floorDecorTile(x, y));
+  // 기존 석실 바닥 문양(배경 연출)은 그대로 유지
+  mrect(m, 16, 23, 4, 2, 'c');
+  mrect(m, 14, 12, 6, 3, 'c'); mset(m, 13, 11, 'm'); mset(m, 20, 15, 'm'); mset(m, 12, 15, 'm');
+  mset(m, 3, 12, 'm'); mset(m, 5, 14, 'c'); mset(m, 29, 11, 'c'); mset(m, 14, 3, 'c'); mset(m, 19, 3, 'c');
   // 포탈: 입구 귀환 (2x2), 동쪽 계단 → 던전 2층 (2x2)
   mrect(m, 17, 24, 2, 2, 'P'); // cols 17-18 rows 24-25
   mrect(m, 30, 13, 2, 2, 'P'); // cols 30-31 rows 13-14
@@ -478,22 +462,16 @@ function buildDungeon1() {
 }
 
 function buildDungeon2() {
-  const m = makeMap(36, 30, '#');
-  // 입구 방 (남쪽)
-  mrect(m, 16, 25, 4, 3, '='); mset(m, 19, 26, 'c');
-  // 북쪽 회랑 → 대연회장(보스 아레나)
-  mrect(m, 17, 18, 2, 7, '='); mset(m, 17, 20, 'm');
-  mrect(m, 9, 4, 18, 14, '=');
-  // 아레나 바닥 균열·이끼
+  // 내부 벽·기둥·화로·관 없이 사방이 트인 석재 바닥 — 바깥 테두리 벽만 남긴다
+  const m = makeMap(36, 30, '=');
+  for (let x = 0; x < 36; x++) { mset(m, x, 0, '#'); mset(m, x, 29, '#'); }
+  for (let y = 0; y < 30; y++) { mset(m, 0, y, '#'); mset(m, 35, y, '#'); }
+  for (let y = 1; y < 29; y++) for (let x = 1; x < 35; x++) mset(m, x, y, floorDecorTile(x, y));
+  // 아레나·방 바닥 균열·이끼(배경 연출)는 그대로 유지
   for (const [x, y, w, h] of [[11, 6, 4, 3], [20, 12, 5, 3], [15, 9, 3, 2], [22, 6, 3, 3], [12, 14, 4, 2]]) mrect(m, x, y, w, h, 'c');
   for (const [x, y] of [[10, 8], [24, 10], [16, 15], [21, 4], [14, 4], [25, 14], [19, 11]]) mset(m, x, y, 'm');
-  // 기둥 · 화로
-  for (const [x, y] of [[12, 6], [23, 6], [12, 15], [23, 15]]) mset(m, x, y, 'I');
-  for (const [x, y] of [[10, 5], [25, 5], [10, 16], [25, 16], [17, 17], [18, 17]]) mset(m, x, y, 'B');
-  // 서쪽 방
-  mrect(m, 8, 11, 1, 2, '='); mrect(m, 3, 8, 5, 7, '='); mset(m, 4, 9, 'c'); mset(m, 6, 13, 'c'); mset(m, 3, 8, 'B'); mset(m, 6, 10, 'G'); mset(m, 4, 13, 'G');
-  // 동쪽 방
-  mrect(m, 27, 11, 1, 2, '='); mrect(m, 28, 8, 5, 7, '='); mset(m, 29, 13, 'c'); mset(m, 31, 9, 'c'); mset(m, 32, 8, 'B'); mset(m, 30, 10, 'G'); mset(m, 31, 11, 'm');
+  mset(m, 19, 26, 'c'); mset(m, 17, 20, 'm');
+  mset(m, 4, 9, 'c'); mset(m, 6, 13, 'c'); mset(m, 29, 13, 'c'); mset(m, 31, 9, 'c'); mset(m, 31, 11, 'm');
   // 포탈: 남쪽 귀환 (2x2)
   mrect(m, 17, 26, 2, 2, 'P'); // cols 17-18 rows 26-27
   return {

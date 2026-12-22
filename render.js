@@ -168,6 +168,22 @@ function buildGroundCanvas(zone) {
       drawGroundTile(g, tx, ty, ch, zone);
     }
   }
+  // 회복 샘터(마을 광장): 이동을 막는 오브젝트 없이 은은한 물빛 룬만 바닥에 그린다
+  if (zone.fountain) {
+    const [fx, fy] = project(zone.fountain.fx, zone.fountain.fy);
+    g.save();
+    const gr = g.createRadialGradient(fx, fy, 2, fx, fy, 56);
+    gr.addColorStop(0, 'rgba(150,228,238,.42)');
+    gr.addColorStop(0.55, 'rgba(110,190,205,.18)');
+    gr.addColorStop(1, 'rgba(110,190,205,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.ellipse(fx, fy, 56, 28, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(170,235,245,.55)'; g.lineWidth = 1.6;
+    g.beginPath(); g.ellipse(fx, fy, 30, 15, 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(200,246,250,.35)'; g.lineWidth = 1.2;
+    g.beginPath(); g.ellipse(fx, fy, 18, 9, 0, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
   return c;
 }
 
@@ -412,7 +428,7 @@ function buildZoneProps(zone) {
   for (const st of (zone.stalls || [])) {
     list.push({ kind: st.kind === 'shop' ? 'stall' : 'forge', fx: st.x + st.w / 2, fy: st.y + st.h / 2, depth: st.x + st.w + st.y + st.h - 1 + 0.6, st });
   }
-  if (zone.fountain) list.push({ kind: 'fountain', fx: zone.fountain.fx, fy: zone.fountain.fy, depth: zone.fountain.fx + zone.fountain.fy + 0.01 });
+  // zone.fountain은 회복 샘터 좌표일 뿐 — 높은 분수 오브젝트는 그리지 않는다(내부 장애물 제거)
   list.sort((a, b) => a.depth - b.depth);
   return list;
 }
