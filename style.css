@@ -306,6 +306,13 @@ h1,h2,h3,p{ margin:0; }
 .inv-name{ display:block; font-family:Galmuri11, sans-serif; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .inv-sub{ display:block; font-size:10.5px; color:#a89678; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .inv-empty{ grid-column:1/-1; color:#8a7c64; font-size:12px; padding:14px 6px; text-align:center; }
+.bag-filters{ display:flex; flex-wrap:wrap; gap:5px; margin:0 0 7px; }
+.bag-chip{ min-height:36px; padding:6px 10px; font-family:Galmuri11, sans-serif; font-size:11px; color:#c9b590; background:rgba(0,0,0,.25); border:1px solid #4a3c2a; border-radius:999px; }
+.bag-chip:active{ filter:brightness(1.25); }
+.bag-chip.on{ color:#ffe2a0; border-color:#e0b45a; background:rgba(120,90,40,.35); }
+.bag-count-note{ margin:6px 0 2px; font-size:11px; color:#a89678; text-align:center; }
+.bag-more{ width:100%; min-height:44px; margin-top:5px; }
+.bag-warn{ margin:0 0 7px; padding:7px 9px; font-size:11px; line-height:1.45; color:#e8c88a; background:rgba(120,90,40,.2); border:1px solid #5a4a32; border-radius:8px; }
 .detail-box{ margin-top:9px; padding:10px 11px; background:rgba(0,0,0,.28); border:1px solid #5a4a32; border-radius:10px; }
 .detail-name{ font-family:Galmuri11, sans-serif; font-size:15px; }
 .detail-rar{ font-size:11px; color:#a89678; margin-left:6px; }

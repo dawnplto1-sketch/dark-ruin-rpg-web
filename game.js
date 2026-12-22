@@ -193,17 +193,40 @@ function vib(pattern) { try { if (navigator && typeof navigator.vibrate === 'fun
 /* ---------- 저장 / 로드 (항목별 분리 키, 로드 시 기존 값 덮어쓰지 않음) ---------- */
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { } }
-function saveAll() {
+/* 마지막으로 저장한 값과 같으면 localStorage 쓰기를 건너뛴다.
+   (가방이 커져도 매번 같은 inventory JSON을 통째로 다시 쓰지 않도록) */
+const SAVE_MIRROR = {};
+function lsSetDiff(k, v) {
+  v = String(v);
+  if (SAVE_MIRROR[k] === v) return;
+  try { localStorage.setItem(k, v); SAVE_MIRROR[k] = v; } catch (e) { }
+}
+/* 가방(수천 개·수백 KB)은 자주 쓰지 않도록 별도로 최소 간격을 둔다.
+   saveAll(true)/saveAll()는 즉시, saveAllSoon()의 자동 저장은 4초에 한 번만 inventory를 쓴다. */
+let invWriteTimer = null, invLastWrite = 0;
+function writeInventory(force) {
+  let js;
+  try { js = JSON.stringify(S.inventory); } catch (e) { return; }
+  if (SAVE_MIRROR[KEYS.inventory] === js) return;
+  const gap = Date.now() - invLastWrite;
+  if (!force && invLastWrite > 0 && gap < 4000) {
+    if (!invWriteTimer) invWriteTimer = setTimeout(() => { invWriteTimer = null; try { writeInventory(true); } catch (e) { } }, 4000 - gap);
+    return;
+  }
+  if (invWriteTimer) { clearTimeout(invWriteTimer); invWriteTimer = null; }
+  try { localStorage.setItem(KEYS.inventory, js); SAVE_MIRROR[KEYS.inventory] = js; invLastWrite = Date.now(); } catch (e) { }
+}
+function saveAll(force) {
   if (!S.cls) return;
-  lsSet(KEYS.cls, S.cls); lsSet(KEYS.level, S.level); lsSet(KEYS.exp, S.exp); lsSet(KEYS.gold, S.gold);
-  lsSet(KEYS.hp, Math.round(P.hp)); lsSet(KEYS.mp, Math.round(P.mp)); lsSet(KEYS.map, S.map || 'town');
-  lsSet(KEYS.potions, JSON.stringify(S.potions)); lsSet(KEYS.scrolls, JSON.stringify(S.scrolls));
-  for (const sl of EQUIP_SLOTS) lsSet(KEYS[sl.key], S[sl.key] ? JSON.stringify(S[sl.key]) : '');
-  lsSet(KEYS.inventory, JSON.stringify(S.inventory));
-  lsSet(KEYS.stats, JSON.stringify(S.stats)); lsSet(KEYS.statPoints, S.statPoints);
-  lsSet(KEYS.satiety, Math.round(S.satiety * 10) / 10); lsSet(KEYS.alignment, S.alignment);
-  lsSet(KEYS.bossKills, S.bossKills); lsSet(KEYS.bestZone, S.bestZone);
-  lsSet(KEYS.sound, S.sound ? '1' : '0'); lsSet(KEYS.kills, S.kills || 0);
+  lsSetDiff(KEYS.cls, S.cls); lsSetDiff(KEYS.level, S.level); lsSetDiff(KEYS.exp, S.exp); lsSetDiff(KEYS.gold, S.gold);
+  lsSetDiff(KEYS.hp, Math.round(P.hp)); lsSetDiff(KEYS.mp, Math.round(P.mp)); lsSetDiff(KEYS.map, S.map || 'town');
+  lsSetDiff(KEYS.potions, JSON.stringify(S.potions)); lsSetDiff(KEYS.scrolls, JSON.stringify(S.scrolls));
+  for (const sl of EQUIP_SLOTS) lsSetDiff(KEYS[sl.key], S[sl.key] ? JSON.stringify(S[sl.key]) : '');
+  writeInventory(force !== false);
+  lsSetDiff(KEYS.stats, JSON.stringify(S.stats)); lsSetDiff(KEYS.statPoints, S.statPoints);
+  lsSetDiff(KEYS.satiety, Math.round(S.satiety * 10) / 10); lsSetDiff(KEYS.alignment, S.alignment);
+  lsSetDiff(KEYS.bossKills, S.bossKills); lsSetDiff(KEYS.bestZone, S.bestZone);
+  lsSetDiff(KEYS.sound, S.sound ? '1' : '0'); lsSetDiff(KEYS.kills, S.kills || 0);
   if (typeof saveAutoState === 'function') { try { saveAutoState(false); } catch (e) { } }
 }
 function numOr(v, d) { const n = parseFloat(v); return isFinite(n) ? n : d; }
@@ -238,8 +261,11 @@ function loadAll() {
     const it = jsonOr(lsGet(KEYS[sl.key]), null);
     S[sl.key] = (it && ITEM_BASE[it.base] && sl.kinds.indexOf(ITEM_BASE[it.base].kind) >= 0) ? it : null;
   }
-  const inv = jsonOr(lsGet(KEYS.inventory), []);
+  const invRaw = lsGet(KEYS.inventory);
+  const inv = jsonOr(invRaw, []);
   S.inventory = Array.isArray(inv) ? inv.filter(it => it && ITEM_BASE[it.base]) : [];
+  // 저장된 inventory 원문과 같으면 다음 saveAll에서 다시 쓰지 않도록 미러를 맞춰 둔다 (대용량 가방 부팅 쓰기 절약)
+  if (S.inventory.length && invRaw && S.inventory.length === inv.length) SAVE_MIRROR[KEYS.inventory] = invRaw;
   // 새 아이템 uid가 기존 저장 아이템과 겹치지 않도록 최대 uid 다음부터 채번
   let maxUid = uidSeq - 1;
   for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid > maxUid) maxUid = S[sl.key].uid;
@@ -369,7 +395,11 @@ function loadZone(zid, fromZid, opts = {}) {
     }
   }
   OX = zone.h * TILE_W / 2 + 48; OY = 32;
-  if (!zone.groundCanvas) zone.groundCanvas = buildGroundCanvas(zone);
+  if (!zone.groundCanvas) {
+    // 시작 직후에는 첫 프레임을 먼저 그리고, 큰 바닥 캔버스는 유휴 시간에 만든다
+    if (opts.deferGround && typeof scheduleGroundBuild === 'function') scheduleGroundBuild(zone);
+    else zone.groundCanvas = buildGroundCanvas(zone);
+  }
   OX = zone.h * TILE_W / 2 + 48; OY = 32;
   if (!zone.props) zone.props = buildZoneProps(zone);
   if (!zone.lights) zone.lights = buildLights(zone);
@@ -724,7 +754,7 @@ function killMonster(m, opts = {}) {
     if (typeof onlineSystem === 'function') { try { onlineSystem('boss_kill', { boss: m.name }); } catch (e) { } }
     if (typeof onlineSyncProfile === 'function') { try { onlineSyncProfile(); } catch (e) { } }
   }
-  saveAll();
+  saveAllSoon();
 }
 
 /* ---------- 스킬 ---------- */
@@ -973,8 +1003,11 @@ function updateAuto(dt) {
    30초 이상 지났으면 최대 24시간까지 자동 사냥 결과를 정산한다. (30초 미만·시계 역행은 무시) */
 const OFFLINE_MIN_SEC = 30;
 const OFFLINE_MAX_SEC = 24 * 3600;
+/* 부팅 직후 첫 프레임 전에 loadZone()의 saveAll이 offline_zone/offline_ts를 덮어쓰지 않도록 잠시 잠근다 */
+let offlinePendingGuard = false;
 function saveAutoState(forceTs) {
   if (!S.cls || typeof AUTO === 'undefined') return;
+  if (offlinePendingGuard && !forceTs) { lsSet(KEYS.autoOn, AUTO.on ? '1' : '0'); return; }
   const inHunt = !!(typeof zone !== 'undefined' && zone && !zone.safe && zone.id && zone.id !== 'town');
   const active = !!(AUTO.on && running && !P.dead && inHunt);
   lsSet(KEYS.autoOn, AUTO.on ? '1' : '0');
@@ -1032,55 +1065,102 @@ function offlineKillsPerSec(prof) {
   const secPerKill = Math.max(1.6, prof.avgHp / dps + 1.35);
   return 1 / secPerKill;
 }
-function offlineSimulate(kills, prof, acc) {
-  const zid = prof.id, R = Math.random;
-  const chaMul = 1 + ((S.stats && S.stats.CHA) || 10) * 0.004;
-  const pickType = () => { let r = R(); for (const t of prof.list) { if (r < t.w) return t; r -= t.w; } return prof.list[0]; };
-  const addPotion = (k) => { acc.potions[k] = (acc.potions[k] || 0) + 1; };
-  const addScroll = (k) => { acc.scrolls[k] = (acc.scrolls[k] || 0) + 1; };
-  const addEquip = (item) => {
-    if (!item || !ITEM_BASE[item.base]) return;
-    S.inventory.push(item);
-    const b = ITEM_BASE[item.base], rar = RARITY[b.rar] || RARITY.normal;
-    acc.equipCounts[b.rar] = (acc.equipCounts[b.rar] || 0) + 1;
-    acc.totalEquip++;
-    if (b.rar === 'epic' || b.rar === 'legendary' || b.rar === 'mythic') {
-      acc.notable.push({ base: item.base, name: b.name, rar: b.rar, color: rar.color });
-    }
-  };
-  for (let i = 0; i < kills; i++) {
-    const t = pickType(), d = t.d;
-    const dl = d.lvMax ? R() * (d.lvMax - d.lv) : 0;
-    acc.exp += Math.round(d.exp * (1 + 0.15 * dl));
-    acc.gold += Math.round((d.gold[0] + Math.floor(R() * (d.gold[1] - d.gold[0] + 1))) * chaMul);
-    // 일반 몬스터 드롭 확률 — spawnDrops()의 비보스 분기와 동일
-    if (R() < 0.10) addPotion('red');
-    if (R() < 0.04) addPotion('orange');
-    if (R() < 0.06) addPotion('blue');
-    if (R() < 0.03) addPotion('haste');
-    if (R() < 0.02) addPotion('move_haste');
-    if (R() < 0.02) addPotion('atk_haste');
-    if (R() < 0.11) addPotion('meat');
-    if (R() < 0.05) addScroll('weapon');
-    if (R() < 0.05) addScroll('armor');
-    if (R() < 0.03) addScroll('teleport');
-    if (R() < 0.03) addScroll('return');
-    if (R() < 0.012) addScroll('transform');
-    if (R() < 0.10) addEquip(rollEquip(null, null));
-    if (zid === 'meadow' && R() < 0.05) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'normal'));
-    else if (zid === 'dungeon1' && R() < 0.07) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet']), 'advanced'));
-    else if (zid === 'dungeon2' && R() < 0.09) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor']), R() < 0.25 ? 'rare' : 'advanced'));
-    else if (zid === 'wasteland' && R() < 0.09) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.15 ? 'rare' : 'advanced'));
-    else if (zid === 'frostfield') {
-      if (R() < 0.12) addPotion('blue');
-      if (R() < 0.05) addPotion('haste');
-      if (R() < 0.05) addPotion(R() < 0.5 ? 'move_haste' : 'atk_haste');
-      if (R() < 0.10) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced'));
-    } else if (zid === 'lavacave' && R() < 0.10) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.35 ? 'rare' : 'advanced'));
-    else if (zid === 'abyss' && R() < 0.12) addEquip(rollEquip(randomPick(['shirt', 'gloves', 'cloak', 'ring', 'amulet', 'armor', 'weapon']), R() < 0.55 ? 'rare' : 'advanced'));
-    const hiRar = rollHighRarity(zid);
-    if (hiRar) addEquip(rollEquip(null, hiRar));
+/* ---------- 오프라인 정산용 확률표 (spawnDrops() 비보스 분기와 동일) ---------- */
+/* 오프라인 정산에서는 저등급(일반·고급·희귀) 장비를 아이템 객체로 만들지 않고 정확한 판매 골드로 합산하며,
+   상위 등급(신화·전설·영웅)만 최대 OFFLINE_KEEP_MAX개까지 실제 아이템으로 가방에 담는다. */
+const OFFLINE_KEEP_MAX = 100;
+const OFFLINE_COMMON_DROPS = [
+  ['potion', 'red', 0.10], ['potion', 'orange', 0.04], ['potion', 'blue', 0.06], ['potion', 'haste', 0.03],
+  ['potion', 'move_haste', 0.02], ['potion', 'atk_haste', 0.02], ['potion', 'meat', 0.11],
+  ['scroll', 'weapon', 0.05], ['scroll', 'armor', 0.05], ['scroll', 'teleport', 0.03], ['scroll', 'return', 0.03], ['scroll', 'transform', 0.012]
+];
+/* 일반 장비 10% × rollEquip(null,null) 등급 분포(희귀 6% · 고급 28% · 일반 66%) */
+const OFFLINE_BASE_EQUIP = [['normal', 0.066], ['advanced', 0.028], ['rare', 0.006]];
+/* 지역별 추가 드롭: (지역 분기 확률) × (분기 안 확률)로 합친 실효 확률 */
+const OFFLINE_ZONE_EXTRA = {
+  meadow: { equip: [['normal', 0.05]] },
+  dungeon1: { equip: [['advanced', 0.07]] },
+  dungeon2: { equip: [['rare', 0.0225], ['advanced', 0.0675]] },
+  wasteland: { equip: [['rare', 0.0135], ['advanced', 0.0765]] },
+  frostfield: {
+    potion: [['blue', 0.012], ['haste', 0.005], ['move_haste', 0.0025], ['atk_haste', 0.0025]],
+    equip: [['rare', 0.0035], ['advanced', 0.0065]]
+  },
+  lavacave: { equip: [['rare', 0.035], ['advanced', 0.065]] },
+  abyss: { equip: [['rare', 0.066], ['advanced', 0.054]] }
+};
+/* 이항분포 표본: n번 시행·확률 p. 기댓값이 충분히 크면 정규근사, 작으면 직접 시행 (수백~수만 번 루프 대체) */
+function binomSample(n, p) {
+  if (!(n > 0) || !(p > 0)) return 0;
+  if (p >= 1) return n;
+  const mean = n * p, sd = Math.sqrt(n * p * (1 - p));
+  if (n >= 60 && mean >= 10) {
+    let u = 0;
+    while (u === 0) u = Math.random();
+    const v = Math.random();
+    const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(Math.PI * 2 * v);
+    return Math.max(0, Math.min(n, Math.round(mean + sd * z)));
   }
+  let c = 0;
+  for (let i = 0; i < n; i++) if (Math.random() < p) c++;
+  return c;
+}
+function offlineSimulate(kills, prof, acc) {
+  const zid = prof.id;
+  const chaMul = 1 + ((S.stats && S.stats.CHA) || 10) * 0.004;
+  // 1) 경험치·사냥 골드: 지역 몬스터 가중평균 × 처치 수 (개별 몬스터 루프 없이 한 번에 계산)
+  acc.exp = Math.max(0, Math.round(kills * prof.avgExp));
+  acc.monsterGold = Math.max(0, Math.round(kills * prof.avgGold * chaMul));
+  // 2) 물약·주문서: 처치 수 × 확률을 이항분포로 표본
+  for (const [kind, key, p] of OFFLINE_COMMON_DROPS) {
+    const c = binomSample(kills, p);
+    if (c > 0) { if (kind === 'potion') acc.potions[key] = (acc.potions[key] || 0) + c; else acc.scrolls[key] = (acc.scrolls[key] || 0) + c; }
+  }
+  const extra = OFFLINE_ZONE_EXTRA[zid];
+  if (extra && extra.potion) for (const [key, p] of extra.potion) { const c = binomSample(kills, p); if (c > 0) acc.potions[key] = (acc.potions[key] || 0) + c; }
+  // 3) 장비 등급별 전체 드롭 수
+  const counts = { normal: 0, advanced: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 };
+  for (const [rar, p] of OFFLINE_BASE_EQUIP) counts[rar] += binomSample(kills, p);
+  if (extra && extra.equip) for (const [rar, p] of extra.equip) counts[rar] += binomSample(kills, p);
+  const hi = HIGH_DROP_RATES[zid];
+  if (hi) {
+    for (const rar of ['mythic', 'legendary', 'epic']) { const p = hi[rar] || 0; if (p > 0) counts[rar] += binomSample(kills, p); }
+  }
+  const sellMul = 1 + (((S.stats && S.stats.CHA) || 10) - 10) * 0.01;
+  const priceOf = (rar) => Math.round(RARITY[rar].sell * sellMul);
+  // 4) 저등급(일반·고급·희귀)은 즉시 판매 골드로 환전 — 드롭 손실 없음
+  let lowCount = 0, lowGold = 0;
+  for (const rar of ['normal', 'advanced', 'rare']) {
+    const n = counts[rar]; if (!n) continue;
+    acc.equipCounts[rar] = (acc.equipCounts[rar] || 0) + n; acc.totalEquip += n;
+    lowCount += n; lowGold += n * priceOf(rar);
+  }
+  // 5) 상위 등급(신화 → 전설 → 영웅 순) 최대 OFFLINE_KEEP_MAX개만 실제 아이템으로 가방에 보관, 나머지는 판매
+  let keepLeft = OFFLINE_KEEP_MAX;
+  let highCount = 0, highGold = 0;
+  for (const rar of ['mythic', 'legendary', 'epic']) {
+    const n = counts[rar]; if (!n) continue;
+    acc.equipCounts[rar] = (acc.equipCounts[rar] || 0) + n; acc.totalEquip += n;
+    const keep = Math.min(n, keepLeft);
+    if (keep > 0) {
+      keepLeft -= keep;
+      acc.keptCounts[rar] = (acc.keptCounts[rar] || 0) + keep; acc.keptEquip += keep;
+      for (let i = 0; i < keep; i++) {
+        const item = rollEquip(null, rar);
+        if (!item || !ITEM_BASE[item.base]) continue;
+        S.inventory.push(item);
+        const b = ITEM_BASE[item.base], rc = (RARITY[b.rar] || RARITY[rar]).color;
+        acc.notable.push({ base: item.base, name: b.name, rar: b.rar, color: rc });
+      }
+    }
+    const sold = n - keep;
+    if (sold > 0) { highCount += sold; highGold += sold * priceOf(rar); }
+  }
+  acc.autoSellLowCount = lowCount; acc.autoSellLowGold = lowGold;
+  acc.autoSellHighCount = highCount; acc.autoSellHighGold = highGold;
+  acc.autoSellCount = lowCount + highCount;
+  acc.autoSellGold = lowGold + highGold;
+  acc.gold = acc.monsterGold + acc.autoSellGold;
 }
 function offlineSettle(pend) {
   if (!pend || !pend.autoOn) return null;
@@ -1100,7 +1180,9 @@ function offlineSettle(pend) {
   const lvFrom = S.level;
   const acc = {
     zoneId: zid, zoneName: prof.name, elapsedSec: Math.round(elapsed), rawElapsedSec: Math.round(rawElapsed), capped,
-    kills, exp: 0, gold: 0, lvFrom, lvTo: lvFrom, statPoints: 0,
+    kills, exp: 0, gold: 0, monsterGold: 0, autoSellGold: 0, autoSellCount: 0,
+    autoSellLowCount: 0, autoSellLowGold: 0, autoSellHighCount: 0, autoSellHighGold: 0,
+    keptEquip: 0, keptCounts: { epic: 0, legendary: 0, mythic: 0 }, keepMax: OFFLINE_KEEP_MAX, lvFrom, lvTo: lvFrom, statPoints: 0,
     potions: { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 },
     scrolls: { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 },
     equipCounts: { normal: 0, advanced: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
@@ -1127,12 +1209,14 @@ function offlineOnBoot(pend) {
   offlineBindEvents();
   let res = null;
   if (pend && pend.autoOn) res = offlineSettle(pend);
+  offlinePendingGuard = false;
   // 자동 사냥 ON 상태 복원 (쓰러지지 않았을 때)
   if (pend && pend.autoOn && !P.dead && !AUTO.on) {
     try { setAuto(true, { restored: true }); } catch (e) { }
   }
   if (res) {
-    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치${res.lvTo > res.lvFrom ? ` (Lv.${res.lvFrom} → Lv.${res.lvTo})` : ''} · +${res.gold} 골드 · 장비 ${res.totalEquip}개`, '#ffd27a');
+    const sold = res.autoSellCount ? ` · 장비 자동 판매 ${res.autoSellCount}개 (+${res.autoSellGold}G)` : '';
+    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치${res.lvTo > res.lvFrom ? ` (Lv.${res.lvFrom} → Lv.${res.lvTo})` : ''} · +${res.gold} 골드${sold} · 장비 ${res.keptEquip}개 보관`, '#ffd27a');
     if (typeof uiShowOfflineSettle === 'function') uiShowOfflineSettle(res);
   }
   try { saveAll(); } catch (e) { }
@@ -1145,7 +1229,7 @@ function offlineResumeFromBackground() {
   const ts = numOr(lsGet(KEYS.offlineTs), 0);
   const res = offlineSettle({ autoOn: true, zoneId: zid, ts });
   if (res) {
-    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치 · +${res.gold} 골드 · 장비 ${res.totalEquip}개`, '#ffd27a');
+    addLog(`오프라인 자동 사냥 정산: ${res.zoneName} ${res.durationText} · ${res.kills}마리 처치 · +${res.exp} 경험치 · +${res.gold} 골드 · 장비 ${res.keptEquip}개 보관`, '#ffd27a');
     try { saveAll(); } catch (e) { }
     if (typeof uiShowOfflineSettle === 'function') uiShowOfflineSettle(res);
   } else saveAutoState(true);
@@ -1156,10 +1240,11 @@ function offlineBindEvents() {
   if (offlineEventsBound) return;
   offlineEventsBound = true;
   const flush = () => { try { saveAutoState(true); } catch (e) { } };
-  window.addEventListener('pagehide', flush);
-  window.addEventListener('beforeunload', flush);
+  const flushAll = () => { try { flush(); flushSaveSoon(); } catch (e) { } };
+  window.addEventListener('pagehide', flushAll);
+  window.addEventListener('beforeunload', flushAll);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { flush(); return; }
+    if (document.visibilityState === 'hidden') { flush(); flushAll(); return; }
     try { offlineResumeFromBackground(); } catch (e) { }
   });
   setInterval(() => { if (running && S.cls) { try { saveAutoState(false); } catch (e) { } } }, 15000);
@@ -1220,7 +1305,7 @@ function usePotion(key) {
     sfx('eat'); vib(10);
     addLog('구운 고기를 먹었습니다. (포만감 +' + c.satiety + '%)', '#f0c890');
   }
-  saveAll();
+  saveAllSoon();
 }
 function useScroll(key) {
   if (P.dead) return;
@@ -1427,19 +1512,19 @@ function tryPickup(l) {
     addFloat(P.fx, P.fy, 1.4, '+' + amt + ' 골드', '#ffd166', 13);
     sfx('coin');
     addLog(`골드 ${amt}${josa(String(amt), '을', '를')} 획득했습니다.`, '#d8c08a');
-    saveAll(); return true;
+    saveAllSoon(); return true;
   }
   if (l.kind === 'potion') {
     const c = CONSUMABLES[l.key];
     S.potions[l.key] = (S.potions[l.key] || 0) + 1; l.alive = false;
     sfx('item'); addLog(`${c.name}${josa(c.name, '을', '를')} 획득했습니다.`, '#cfe0b0');
-    addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#cfe0b0', 12); saveAll(); return true;
+    addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#cfe0b0', 12); saveAllSoon(); return true;
   }
   if (l.kind === 'scroll') {
     const c = SCROLLS[l.key];
     S.scrolls[l.key] = (S.scrolls[l.key] || 0) + 1; l.alive = false;
     sfx('item'); addLog(`${c.name}${josa(c.name, '을', '를')} 획득했습니다.`, '#d8cfa8');
-    addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#d8cfa8', 12); saveAll(); return true;
+    addFloat(P.fx, P.fy, 1.4, c.name + ' +1', '#d8cfa8', 12); saveAllSoon(); return true;
   }
   if (l.kind === 'equip') {
     const b = ITEM_BASE[l.item.base];
@@ -1460,7 +1545,7 @@ function tryPickup(l) {
       addLog(`${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다.`, rar.color);
       addFloat(P.fx, P.fy, 1.5, itemName(l.item), rar.color, 13);
     }
-    saveAll(); return true;
+    saveAllSoon(); return true;
   }
   return false;
 }
@@ -2583,10 +2668,14 @@ function continueGame() {
 function beginPlay() {
   running = true;
   resizeCanvas();
-  loadZone(S.map || 'town', null, {});
+  // 첫 프레임을 먼저 띄우도록 바닥 캔버스는 유휴 시간에 만든다 (loadZone → scheduleGroundBuild)
+  loadZone(S.map || 'town', null, { deferGround: true });
   addLog(`${CLASSES[S.cls].name}의 모험이 시작됩니다.`, '#e8d8b0');
   if (typeof uiOnPlayStart === 'function') uiOnPlayStart();
-  if (typeof onlineOnPlayStart === 'function') { try { onlineOnPlayStart(); } catch (e) { } }
+  // 온라인 채팅·레이드·접속자 폴링은 첫 프레임 뒤로 미뤄 시작 렉을 막는다
+  if (typeof onlineOnPlayStart === 'function') {
+    requestAnimationFrame(() => setTimeout(() => { try { onlineOnPlayStart(); } catch (e) { } }, 40));
+  }
 }
 
 /* ---------- 메인 루프 ---------- */
@@ -2623,9 +2712,14 @@ function startLoop() {
   requestAnimationFrame(frame);
 }
 
-/* ---------- 저장 디바운스 ---------- */
+/* ---------- 저장 디바운스(쓰로틀) ---------- */
+/* 전투 중 픽업·처치마다 전체 상태를 쓰지 않도록 0.7초에 한 번만 저장한다. (pagehide/숨김 시 flush) */
 let saveTimer = null;
 function saveAllSoon() {
   if (saveTimer) return;
-  saveTimer = setTimeout(() => { saveTimer = null; saveAll(); }, 400);
+  saveTimer = setTimeout(() => { saveTimer = null; saveAll(false); }, 700);
+}
+function flushSaveSoon() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveAll();
 }

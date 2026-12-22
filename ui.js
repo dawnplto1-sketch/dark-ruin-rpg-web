@@ -10,6 +10,7 @@ function el(tag, cls, text) {
   return e;
 }
 function $(id) { return document.getElementById(id); }
+function fmtComma(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 /* ---------- 모달 ---------- */
 let modalState = { title: '', builder: null };
@@ -451,8 +452,14 @@ let bagDiscard = null;   // uid 확인 대기
 let bagScrollToDetail = false; // 항목 선택 직후 상세/장착 버튼이 보이도록 스크롤
 let bulkSellConfirm = null;     // 일괄 판매 확인 대기 모드
 let bagTab = 'equip';
+/* 가방 UI는 한 번에 BAG_PAGE개만 그리고 '더 보기'로 이어서 그린다 (수천 개가 쌓여도 멈추지 않도록) */
+const BAG_PAGE = 60;
+let bagShow = BAG_PAGE;
+let bagFilter = 'all';
+let shopShow = BAG_PAGE;
 function openBag() {
   bagSel = null; bagDiscard = null; bagTab = 'equip'; bagScrollToDetail = false; bulkSellConfirm = null;
+  bagShow = BAG_PAGE; bagFilter = 'all';
   audioInit(); sfx('ui');
   showModal('가방', buildBagBody);
 }
@@ -593,13 +600,44 @@ function buildBagBody(body) {
   for (const sl of EQUIP_SLOTS) eq.appendChild(mkSlot(sl.key, sl.label));
   body.appendChild(eq);
 
-  // 인벤토리
+  // 인벤토리 (등급 필터 + 60개씩 페이징)
   body.appendChild(el('div', 'sec-title', `장비 가방 (${S.inventory.length}개)`));
+  if (S.inventory.length > 500) {
+    // 비파괴 정리 제안: 판매는 사용자가 아래 「장비 일괄 판매」를 눌러 확인해야만 실행된다
+    const rarN = (r) => S.inventory.filter(it => ITEM_BASE[it.base] && ITEM_BASE[it.base].rar === r).length;
+    const enhN = S.inventory.filter(it => (it.enh || 0) > 0).length;
+    const lowEq = S.inventory.filter(it => { const b = ITEM_BASE[it.base]; return b && (b.rar === 'normal' || b.rar === 'advanced') && !((it.enh || 0) > 0); });
+    const lowGold = lowEq.reduce((a, it) => a + sellPrice(it), 0);
+    const w = el('div', 'bag-warn');
+    w.appendChild(el('b', null, `정리 제안 — 가방에 장비가 ${fmtComma(S.inventory.length)}개 있습니다.`));
+    w.appendChild(el('div', null, `일반 ${fmtComma(rarN('normal'))} · 고급 ${fmtComma(rarN('advanced'))} · 희귀 ${fmtComma(rarN('rare'))} · 영웅 ${fmtComma(rarN('epic'))} · 전설 ${fmtComma(rarN('legendary'))} · 신화 ${fmtComma(rarN('mythic'))} (강화 +1 이상 ${fmtComma(enhN)}개)`));
+    w.appendChild(el('div', null, `일반·고급(+0) ${fmtComma(lowEq.length)}개만 팔면 +${fmtComma(lowGold)}G — 아래 「일반+고급(+0) 팔기」를 누르면 확인을 거쳐 판매합니다. 영웅·전설·신화·강화 장비는 그대로 보관됩니다.`));
+    body.appendChild(w);
+  }
+  const filterDefs = [['all', '전체'], ['mythic', '신화'], ['legendary', '전설'], ['epic', '영웅'], ['rare', '희귀'], ['advanced', '고급'], ['normal', '일반']];
+  const fCounts = { all: S.inventory.length };
+  for (const it of S.inventory) { const b = ITEM_BASE[it.base]; if (b) fCounts[b.rar] = (fCounts[b.rar] || 0) + 1; }
+  const filters = el('div', 'bag-filters');
+  for (const [fk, fl] of filterDefs) {
+    const fb = el('button', 'bag-chip' + (bagFilter === fk ? ' on' : ''), `${fl} ${fmtComma(fCounts[fk] || 0)}`);
+    fb.type = 'button'; fb.dataset.bagFilter = fk;
+    fb.setAttribute('aria-pressed', bagFilter === fk ? 'true' : 'false');
+    fb.addEventListener('click', () => { bagFilter = fk; bagShow = BAG_PAGE; bagSel = null; bagDiscard = null; refreshModal(); sfx('ui'); });
+    filters.appendChild(fb);
+  }
+  body.appendChild(filters);
+  const invAll = S.inventory;
+  const invList = bagFilter === 'all' ? invAll : invAll.filter(it => { const b = ITEM_BASE[it.base]; return b && b.rar === bagFilter; });
   const grid = el('div', 'inv-grid');
-  if (!S.inventory.length) grid.appendChild(el('div', 'inv-empty', '가방이 비어 있습니다. 사냥으로 장비를 얻어 보세요.'));
-  for (const it of S.inventory) {
+  if (!invList.length) grid.appendChild(el('div', 'inv-empty', bagFilter === 'all' ? '가방이 비어 있습니다. 사냥으로 장비를 얻어 보세요.' : '해당 등급의 장비가 없습니다.'));
+  // 최신 획득 순(배열 뒤쪽부터)으로 bagShow개만 그린다
+  const bagFrom = Math.max(0, invList.length - bagShow);
+  for (let bi = invList.length - 1; bi >= bagFrom; bi--) {
+    const it = invList[bi];
     const b = ITEM_BASE[it.base];
+    if (!b) continue;
     const row = el('button', 'inv-item');
+    row.type = 'button'; row.dataset.uid = String(it.uid);
     if (bagSel && !bagSel.equipped && bagSel.item.uid === it.uid) row.classList.add('sel');
     const ico = el('span', 'inv-ico ' + b.kind, KIND_GLYPHS[b.kind] || '갑');
     row.appendChild(ico);
@@ -612,6 +650,16 @@ function buildBagBody(body) {
     grid.appendChild(row);
   }
   body.appendChild(grid);
+  const bagShown = invList.length - bagFrom;
+  if (invList.length > bagShown) {
+    body.appendChild(el('div', 'bag-count-note', `최신순 ${fmtComma(bagShown)} / ${fmtComma(invList.length)}개 표시 중`));
+    const more = el('button', 'btn small bag-more', `더 보기 (남은 ${fmtComma(invList.length - bagShown)}개)`);
+    more.type = 'button'; more.dataset.bagMore = '1';
+    more.addEventListener('click', () => { bagShow += BAG_PAGE; refreshModal(); sfx('ui'); });
+    body.appendChild(more);
+  } else if (invList.length > BAG_PAGE) {
+    body.appendChild(el('div', 'bag-count-note', `전체 ${fmtComma(invList.length)}개 표시 중`));
+  }
 
   // 선택 상세
   let detailBoxEl = null;
@@ -791,7 +839,7 @@ function buildStatsBody(body) {
 
 /* ---------- 상점 ---------- */
 function openShop() {
-  bulkSellConfirm = null;
+  bulkSellConfirm = null; shopShow = BAG_PAGE;
   audioInit(); sfx('ui');
   showModal('잡화상인 · 상점', buildShopBody);
 }
@@ -853,9 +901,11 @@ function buildShopBody(body) {
   body.appendChild(eqList);
 
   if (S.inventory.length) {
-    body.appendChild(el('div', 'sec-title', '장비 팔기'));
+    body.appendChild(el('div', 'sec-title', `장비 팔기 (${S.inventory.length}개)`));
     body.appendChild(buildBulkSellBlock());
-    for (const it of S.inventory) {
+    const shopFrom = Math.max(0, S.inventory.length - shopShow);
+    for (let si2 = S.inventory.length - 1; si2 >= shopFrom; si2--) {
+      const it = S.inventory[si2];
       const row = el('div', 'sell-row');
       const nm = el('span', 'inv-name', itemName(it)); nm.style.color = rarityColor(it); row.appendChild(nm);
       row.appendChild(el('span', 'shop-price', sellPrice(it) + 'G'));
@@ -863,6 +913,14 @@ function buildShopBody(body) {
       sb.addEventListener('click', () => { sellItem(it); refreshModal(); });
       row.appendChild(sb);
       body.appendChild(row);
+    }
+    const shopShown = S.inventory.length - shopFrom;
+    if (S.inventory.length > shopShown) {
+      body.appendChild(el('div', 'bag-count-note', `최신순 ${fmtComma(shopShown)} / ${fmtComma(S.inventory.length)}개 표시 중`));
+      const more = el('button', 'btn small bag-more', `더 보기 (남은 ${fmtComma(S.inventory.length - shopShown)}개)`);
+      more.type = 'button'; more.dataset.shopMore = '1';
+      more.addEventListener('click', () => { shopShow += BAG_PAGE; refreshModal(); sfx('ui'); });
+      body.appendChild(more);
     }
   }
   body.appendChild(el('div', 'help-text', '강화 주문서는 대장장이에게 가져가세요. 무기·방어구 강화 주문서는 ×1 / ×10으로 한 번에 살 수 있습니다.'));
@@ -1483,8 +1541,9 @@ function openNewGameConfirm() {
 let offlineResult = null;
 function uiShowOfflineSettle(res) {
   offlineResult = res;
-  try { audioInit(); sfx('levelup'); vib([15, 30, 40]); } catch (e) { }
   showModal('오프라인 사냥 정산', buildOfflineSettleBody);
+  // AudioContext 초기화·효과음은 모달을 띄운 뒤로 미뤄 모달 표시를 막지 않는다
+  setTimeout(() => { try { audioInit(); sfx('levelup'); vib([15, 30, 40]); } catch (e) { } }, 0);
 }
 function buildOfflineSettleBody(body) {
   const r = offlineResult; if (!r) return;
@@ -1504,7 +1563,7 @@ function buildOfflineSettleBody(body) {
   grid.appendChild(cell('추정 처치 수', `${fmt(r.kills)}마리`));
   grid.appendChild(cell('획득 경험치', `+${fmt(r.exp)}${lvUp ? ` · Lv.${r.lvFrom} → Lv.${r.lvTo}!` : ''}`, lvUp ? '' : 'wide'));
   if (lvUp) grid.appendChild(cell('스탯 포인트', `+${fmt(r.statPoints)}`));
-  grid.appendChild(cell('획득 골드', `+${fmt(r.gold)}G`, 'wide'));
+  grid.appendChild(cell(r.autoSellGold > 0 ? '획득 골드 (사냥 + 장비 자동 판매)' : '획득 골드', `+${fmt(r.gold)}G`, 'wide'));
   box.appendChild(grid);
   const potNames = { red: '빨간 물약', orange: '주황 물약', blue: '파란 물약', haste: '가속 물약', meat: '고기', move_haste: '이동 가속 물약', atk_haste: '공격 가속 물약' };
   const scNames = { weapon: '무기 강화 주문서', armor: '방어구 강화 주문서', teleport: '순간이동 주문서', return: '귀환 주문서', transform: '변신 주문서' };
@@ -1527,6 +1586,22 @@ function buildOfflineSettleBody(body) {
       chips.appendChild(c);
     }
     eqSec.appendChild(chips);
+    const keptN = r.keptEquip || 0;
+    const keepNames = ['mythic', 'legendary', 'epic'].filter(k => r.keptCounts && r.keptCounts[k] > 0).map(k => `${RARITY[k].name} ${fmt(r.keptCounts[k])}`);
+    eqSec.appendChild(el('div', 'offline-line offline-keep', keptN > 0
+      ? `가방 보관: 상위 ${fmt(keptN)}개 (${keepNames.join(' · ')})`
+      : '가방 보관: 없음'));
+    if (r.autoSellLowCount > 0) {
+      const l = el('div', 'offline-line offline-autosell', `저등급 장비 ${fmt(r.autoSellLowCount)}개 자동 판매 (+${fmt(r.autoSellLowGold)}G)`);
+      l.style.color = '#ffd166';
+      eqSec.appendChild(l);
+    }
+    if (r.autoSellHighCount > 0) {
+      const l = el('div', 'offline-line offline-autosell', `보관 한도(최대 ${fmt(r.keepMax || 100)}개) 초과 장비 ${fmt(r.autoSellHighCount)}개 자동 판매 (+${fmt(r.autoSellHighGold)}G)`);
+      l.style.color = '#ffd166';
+      eqSec.appendChild(l);
+    }
+    if (r.autoSellCount > 0) eqSec.appendChild(el('div', 'offline-line', `장비 자동 판매 합계 ${fmt(r.autoSellCount)}개 · +${fmt(r.autoSellGold)}G`));
   }
   if (r.notable && r.notable.length) {
     const order = { mythic: 0, legendary: 1, epic: 2 };
@@ -1538,7 +1613,7 @@ function buildOfflineSettleBody(body) {
     eqSec.appendChild(list);
   }
   box.appendChild(eqSec);
-  box.appendChild(el('div', 'offline-foot', '확인을 누르면 가방에 넣고 자동 사냥을 이어서 시작합니다.'));
+  box.appendChild(el('div', 'offline-foot', (r.keptEquip > 0) ? '확인을 누르면 정산한 장비를 가방에 넣고 자동 사냥을 이어서 시작합니다.' : '확인을 누르면 자동 사냥을 이어서 시작합니다.'));
   const row = el('div', 'detail-actions offline-actions');
   const ok = el('button', 'btn gold', '확인 · 받기');
   ok.id = 'btnOfflineOk'; ok.type = 'button';
@@ -1595,10 +1670,22 @@ function uiBoot() {
   if (hasSave) {
     // 오프라인 자동 사냥 정산용 마지막 상태는 시작 직전에 읽어 둔다 (loadZone의 saveAll이 덮어쓰기 전)
     const offlinePend = (typeof offlineReadPending === 'function') ? offlineReadPending() : null;
+    const willSettle = !!(offlinePend && offlinePend.autoOn && offlinePend.zoneId && offlinePend.zoneId !== 'town'
+      && ZONES[offlinePend.zoneId] && !ZONES[offlinePend.zoneId].safe);
+    // 첫 프레임을 그리기 전까지 loadZone의 saveAll이 offline_zone/offline_ts를 덮어쓰지 않도록 잠근다
+    if (willSettle) offlinePendingGuard = true;
     // 이어하기: 저장된 지역에서 시작
     enterGameScreen();
     // 30초 이상 자동 사냥 상태로 닫혀 있었으면 오프라인 정산 + AUTO ON 복원
-    if (typeof offlineOnBoot === 'function') { try { offlineOnBoot(offlinePend); } catch (e) { } }
+    // → 첫 프레임(rAF)을 먼저 그린 뒤 실행해 '게임 시작' 화면이 바로 뜨도록 한다
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          if (typeof offlineOnBoot === 'function') offlineOnBoot(offlinePend);
+          else offlinePendingGuard = false;
+        } catch (e) { offlinePendingGuard = false; }
+      }, 0);
+    });
   } else {
     initTitleScreen();
   }

@@ -114,9 +114,13 @@ function groundCharOf(zone, tx, ty, c) {
 }
 
 function drawGroundTile(g, tx, ty, ch, zone) {
-  const th = THEMES[zone.theme];
   const cx = OX + (tx - ty) * TILE_W / 2;
   const cy = OY + (tx + ty + 1) * TILE_H / 2;
+  paintGroundTile(g, cx, cy, tx, ty, ch, zone);
+}
+/* 타일 한 장을 (cx, cy) 중심에 그린다. 아틀라스 캐시에서도 같은 함수를 쓴다. */
+function paintGroundTile(g, cx, cy, tx, ty, ch, zone) {
+  const th = THEMES[zone.theme];
   const h1 = hash2(tx, ty, 1), h2 = hash2(tx, ty, 2), h3 = hash2(tx, ty, 7);
   const cols = th.base[ch] || th.base['.'] || th.base['='] || ['#444'];
   const col = cols[Math.floor(h1 * cols.length) % cols.length];
@@ -234,6 +238,47 @@ function drawGroundTile(g, tx, ty, ch, zone) {
 }
 
 /* ---------- 지역 정적 지면 렌더 ---------- */
+/* 지면 타일 아틀라스: (테마, 타일문자)마다 변형 12종을 한 번만 그려 두고
+   큰 바닥 캔버스에는 drawImage로 빠르게 깐다. (타일당 path/clip 반복 제거) */
+const GROUND_TILE_ATLAS = {};
+const GROUND_TILE_VARIANTS = 12;
+const GROUND_TILE_W = 72, GROUND_TILE_H = 40, GROUND_TILE_AX = 36, GROUND_TILE_AY = 20;
+function groundTileAtlas(theme, ch, zone) {
+  const key = theme + ':' + ch;
+  if (GROUND_TILE_ATLAS[key]) return GROUND_TILE_ATLAS[key];
+  const seeds = [];
+  for (let ty = 0; ty < 80 && seeds.length < GROUND_TILE_VARIANTS; ty++) {
+    for (let tx = 0; tx < 80 && seeds.length < GROUND_TILE_VARIANTS; tx++) {
+      const v = Math.floor(hash2(tx, ty, 55) * GROUND_TILE_VARIANTS) % GROUND_TILE_VARIANTS;
+      if (seeds[v] === undefined) seeds[v] = [tx, ty];
+    }
+  }
+  const tiles = [];
+  for (let v = 0; v < GROUND_TILE_VARIANTS; v++) {
+    const sd = seeds[v] || [0, 0];
+    const tc = document.createElement('canvas');
+    tc.width = GROUND_TILE_W; tc.height = GROUND_TILE_H;
+    const tg = tc.getContext('2d');
+    paintGroundTile(tg, GROUND_TILE_AX, GROUND_TILE_AY, sd[0], sd[1], ch, zone);
+    tiles.push(tc);
+  }
+  GROUND_TILE_ATLAS[key] = tiles;
+  return tiles;
+}
+let groundBuildSeq = 0;
+/* 시작 직후 첫 프레임을 막지 않도록 바닥 캔버스 생성을 유휴 시간으로 미룬다 */
+function scheduleGroundBuild(z) {
+  if (!z || z.groundCanvas || z._groundScheduled) return;
+  z._groundScheduled = true;
+  const run = () => {
+    z._groundScheduled = false;
+    if (!z || z.groundCanvas) return;
+    if (typeof zone !== 'undefined' && zone && zone !== z) return;
+    try { z.groundCanvas = buildGroundCanvas(z); } catch (e) { }
+  };
+  if (typeof window !== 'undefined' && window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 200 });
+  else setTimeout(run, 24);
+}
 function buildGroundCanvas(zone) {
   const w = zone.w, h = zone.h;
   OX = h * TILE_W / 2 + 48;
@@ -242,15 +287,21 @@ function buildGroundCanvas(zone) {
   const chh = (w + h) * TILE_H / 2 + 112;
   const c = document.createElement('canvas'); c.width = cw; c.height = chh;
   const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
   if (zone.indoor) { g.fillStyle = '#0c0a09'; g.fillRect(0, 0, cw, chh); }
   else { g.fillStyle = '#191510'; g.fillRect(0, 0, cw, chh); }
+  const theme = zone.theme, V = GROUND_TILE_VARIANTS;
   // 위→아래 정렬로 그리면 경계 이음매가 자연스럽다
   for (let d = 0; d <= (w - 1) + (h - 1); d++) {
     for (let tx = Math.max(0, d - (h - 1)); tx <= Math.min(w - 1, d); tx++) {
       const ty = d - tx;
       const ch = groundCharOf(zone, tx, ty, zone.grid[ty][tx]);
       if (!ch) continue;
-      drawGroundTile(g, tx, ty, ch, zone);
+      const tiles = groundTileAtlas(theme, ch, zone);
+      const v = Math.floor(hash2(tx, ty, 55) * V) % V;
+      const cx = OX + (tx - ty) * TILE_W / 2;
+      const cy = OY + (tx + ty + 1) * TILE_H / 2;
+      g.drawImage(tiles[v], cx - GROUND_TILE_AX, cy - GROUND_TILE_AY);
     }
   }
   // 회복 샘터(마을 광장): 이동을 막는 오브젝트 없이 은은한 물빛 룬만 바닥에 그린다
