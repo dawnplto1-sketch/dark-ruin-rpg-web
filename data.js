@@ -371,7 +371,7 @@ function buildTown() {
   mrect(m, 14, 2, 2, 2, 'P');
   return {
     id: 'town', name: '회색 마을', short: '회색 마을', sub: '안전지대', theme: 'town', safe: true,
-    lvText: '안전지대', amb: 0.30, fog: false, w: 30, h: 24, grid: m.g,
+    amb: 0.30, fog: false, w: 30, h: 24, grid: m.g,
     houses: [{ x: 4, y: 3, w: 5, h: 4 }, { x: 21, y: 3, w: 5, h: 4 }, { x: 3, y: 16, w: 5, h: 4 }, { x: 22, y: 16, w: 5, h: 4 }],
     stalls: [{ x: 7, y: 8, w: 3, h: 2, kind: 'shop' }, { x: 20, y: 8, w: 3, h: 2, kind: 'forge' }],
     portals: [
@@ -416,8 +416,8 @@ function buildMeadow() {
   mrect(m, 4, 23, 2, 2, 'P');
   mrect(m, 28, 3, 2, 2, 'P');
   return {
-    id: 'meadow', name: '안개 초원', short: '안개 초원', sub: '초원 필드 · Lv.1~4', theme: 'meadow', safe: false,
-    lvText: 'Lv.1~4', amb: 0.42, fog: true, w: 36, h: 28, grid: m.g,
+    id: 'meadow', name: '안개 초원', short: '안개 초원', sub: '초원 필드', theme: 'meadow', safe: false,
+    amb: 0.42, fog: true, w: 36, h: 28, grid: m.g,
     portals: [
       { id: 'p_town', fx: 5, fy: 24, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
       { id: 'p_d1', fx: 29, fy: 4, target: 'dungeon1', label: '해골 묘실 1층으로 내려가기', r: 1.05, color: '#9a7fd0' }
@@ -457,8 +457,8 @@ function buildDungeon1() {
   mrect(m, 17, 24, 2, 2, 'P'); // cols 17-18 rows 24-25
   mrect(m, 30, 13, 2, 2, 'P'); // cols 30-31 rows 13-14
   return {
-    id: 'dungeon1', name: '해골 묘실', short: '해골 묘실 1층', sub: '지하 던전 1층 · Lv.4~8', theme: 'dungeon1', safe: false,
-    lvText: 'Lv.4~8', amb: 0.66, fog: false, w: 34, h: 28, grid: m.g, indoor: true,
+    id: 'dungeon1', name: '해골 묘실', short: '해골 묘실 1층', sub: '지하 던전 1층', theme: 'dungeon1', safe: false,
+    amb: 0.66, fog: false, w: 34, h: 28, grid: m.g, indoor: true,
     portals: [
       { id: 'p_town', fx: 18, fy: 25, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
       { id: 'p_d2', fx: 31, fy: 14, target: 'dungeon2', label: '검은 성터 2층으로 내려가기', r: 1.05, color: '#d06a5a' },
@@ -498,7 +498,7 @@ function buildDungeon2() {
   mrect(m, 17, 26, 2, 2, 'P'); // cols 17-18 rows 26-27
   return {
     id: 'dungeon2', name: '검은 성터', short: '검은 성터 2층', sub: '지하 던전 2층 · 보스', theme: 'dungeon2', safe: false,
-    lvText: 'Lv.8+', amb: 0.70, fog: false, w: 36, h: 30, grid: m.g, indoor: true,
+    amb: 0.70, fog: false, w: 36, h: 30, grid: m.g, indoor: true,
     portals: [
       { id: 'p_town', fx: 18, fy: 27, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' },
       { id: 'p_d1', fx: 18, fy: 27, target: 'dungeon1', label: '해골 묘실 1층으로 돌아가기', r: 0.01, color: '#9a7fd0', hidden: true }

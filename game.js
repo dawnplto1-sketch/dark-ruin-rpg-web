@@ -602,8 +602,8 @@ function applyDamageToMonster(m, dmg, crit, opts = {}) {
   if (crit) FX.push({ type: 'flash', fx: m.fx, fy: m.fy, z: 22, r: 0.9, color: 'rgba(255,210,120,0.5)', t: 0, dur: 0.16 });
   if (!opts.quiet) sfx(crit ? 'crit' : 'hit');
   if (m.dummy) {
-    if (S.level <= 3) gainExp([0, 7, 6, 5][S.level] || 4, true);
-    else if (gTime - m.lastNoExpLog > 12) { m.lastNoExpLog = gTime; addLog('허수아비로는 더 이상 경험치를 얻지 못합니다.', '#a89a80'); }
+    // 훈련장 허수아비는 레벨 제한 없이 언제든 경험치를 준다.
+    gainExp(S.level <= 3 ? ([0, 7, 6, 5][S.level] || 4) : 4, true);
     return;
   }
   if (m.boss && !m.phase2 && m.hp <= m.maxHp * 0.5 && m.hp > 0) bossEnrage(m);
