@@ -16,7 +16,7 @@ const KEYS = {
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
   sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills',
   autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone',
-  dolls: 'dark_ruin_rpg_dolls'
+  dolls: 'dark_ruin_rpg_dolls', powerSave: 'dark_ruin_rpg_power_save'
 };
 
 /* ---------- 도트 스프라이트 (문자열 맵 → 팔레트) ---------- */
@@ -573,7 +573,7 @@ const RARITY = {
 };
 const RARITY_ORDER = ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'];
 const HIGH_RARITIES = ['epic', 'legendary', 'mythic'];
-const MAX_LEVEL = 200;
+const MAX_LEVEL = 300;
 const MAX_ENH = 9;
 const ENH_SAFE = { weapon: 6, armor: 4 };
 /* +1..안전선: 100% 성공. 안전선 초과: 실패 시 장비 증발 */
@@ -952,6 +952,25 @@ const MONSTERS = {
     exp: 2600, gold: [1100, 1400], aggro: 8.5, atkRange: 2.2, cd: 1.6, ai: 'boss', boss: true,
     cloak: '#2e1f45', cloak2: '#4a2e75', bossSub: '심연의 신전에 군림하는 제왕', bossColor: '#c89aff',
     bossKillSub: '심연의 어둠이 가라앉습니다', boltLog: '공허의 기운을 모읍니다!'
+  },
+  /* ---------- 군주의 투기장 전용 보스 (기존 보스 3종 + 신규 보스 3종) ---------- */
+  goblinchief: {
+    name: '고블린 족장 크루그', sprite: 'hobgoblin', artScale: 3.8, r: 0.42, lv: 5, hp: 420, atk: 18, spd: 1.3,
+    exp: 180, gold: [120, 180], aggro: 6.5, atkRange: 1.7, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#3a2a14', cloak2: '#5a3a1c', bossSub: '투기장 남쪽 문을 지키는 족장', bossColor: '#ffc86a',
+    bossKillSub: '고블린 무리가 흩어집니다'
+  },
+  orcwarlord: {
+    name: '오크 대장군 가르그', sprite: 'orc', artScale: 4.0, r: 0.48, lv: 10, hp: 900, atk: 30, spd: 1.35,
+    exp: 420, gold: [260, 360], aggro: 6.8, atkRange: 1.9, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#2c2418', cloak2: '#4a3320', bossSub: '투기장 서쪽을 호령하는 대장군', bossColor: '#f0a05a',
+    bossKillSub: '오크 군단이 무너집니다', boltLog: '전투의 함성을 모읍니다!'
+  },
+  frostking: {
+    name: '서리 군주 글라시온', sprite: 'frostgiant', artScale: 4.3, r: 0.56, lv: 18, hp: 2600, atk: 46, spd: 1.2,
+    exp: 1400, gold: [620, 820], aggro: 7.2, atkRange: 2.1, cd: 1.6, ai: 'boss', boss: true,
+    cloak: '#1f3a4a', cloak2: '#2e5f7a', bossSub: '투기장 북서쪽을 얼려 버리는 서리 군주', bossColor: '#9ad8ff',
+    bossKillSub: '서리의 한기가 걷힙니다', boltLog: '서리 기운을 모읍니다!'
   }
 };
 
@@ -1363,6 +1382,49 @@ function buildAbyss() {
   };
 }
 
+function buildBossArena() {
+  // 군주의 투기장 60×50 — 검은 화강암 투기장·붉은 룬 마법진, 일반 몬스터 없이 보스 6종만 되살아나는 보스 전용 맵
+  const W = 60, H = 50;
+  const m = makeMap(W, H, '=');
+  for (let x = 0; x < W; x++) { mset(m, x, 0, '#'); mset(m, x, H - 1, '#'); }
+  for (let y = 0; y < H; y++) { mset(m, 0, y, '#'); mset(m, W - 1, y, '#'); }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const r = fieldDecorRoll(x, y, 61);
+    m.g[y][x] = r < 0.13 ? 'c' : '=';
+  }
+  // 보스 6종 자리마다 붉은 룬 마법진 (전부 통행 가능한 바닥 연출)
+  const spots = [[30.5, 37.5], [14.5, 31.5], [46.5, 31.5], [14.5, 15.5], [46.5, 15.5], [30.5, 9.5]];
+  for (const [cx, cy] of spots) { runeRing(m, cx, cy, 3.5, 'y'); runeRing(m, cx, cy, 1.8, 'y'); }
+  // 중앙 대형 마법진과 입장로
+  runeRing(m, 30.5, 24.5, 5.5, 'y'); runeRing(m, 30.5, 24.5, 2.8, 'y');
+  mrect(m, 30, 42, 1, 5, 'y');
+  // 화로 6기(장식·조명, 통행 가능)
+  for (const [bx, by] of [[25, 41], [36, 41], [8, 24], [53, 24], [25, 5], [36, 5]]) mset(m, bx, by, 'B');
+  // 포탈 2x2: 남쪽 중앙(회색 마을 귀환)
+  mrect(m, 29, 46, 2, 2, 'P');
+  return {
+    id: 'bossarena', name: '군주의 투기장', short: '군주의 투기장', sub: '보스 전용 · 신화 확정', theme: 'bossarena', safe: false,
+    amb: 0.78, fog: false, w: W, h: H, grid: m.g, indoor: true,
+    particles: { kind: 'ember', count: 24 },
+    portals: [
+      { id: 'p_town', fx: 30, fy: 47, target: 'town', label: '회색 마을로 돌아가기', r: 1.05, color: '#d8a85a' }
+    ],
+    npcs: [], scarecrows: [], boss: null,
+    entry: { fx: 30, fy: 45.2 },
+    entryFrom: { town: { fx: 30, fy: 45.2 }, meadow: { fx: 30, fy: 45.2 }, wasteland: { fx: 30, fy: 45.2 }, frostfield: { fx: 30, fy: 45.2 }, dungeon1: { fx: 30, fy: 45.2 }, dungeon2: { fx: 30, fy: 45.2 }, lavacave: { fx: 30, fy: 45.2 }, abyss: { fx: 30, fy: 45.2 } },
+    spawns: [],
+    // 보스 전용 로스터: 일반 몬스터 0, 보스만 등장·리스폰(남쪽 약한 보스 → 북쪽 강한 보스 순)
+    bossRoster: [
+      { type: 'goblinchief', fx: 30.5, fy: 37.5, respawn: 14 },
+      { type: 'orcwarlord', fx: 14.5, fy: 31.5, respawn: 16 },
+      { type: 'boss', fx: 46.5, fy: 31.5, respawn: 20 },
+      { type: 'frostking', fx: 14.5, fy: 15.5, respawn: 22 },
+      { type: 'ignis', fx: 46.5, fy: 15.5, respawn: 24 },
+      { type: 'abyssking', fx: 30.5, fy: 9.5, respawn: 28 }
+    ]
+  };
+}
+
 const ZONES = {
   town: buildTown(),
   meadow: buildMeadow(),
@@ -1371,13 +1433,14 @@ const ZONES = {
   wasteland: buildWasteland(),
   frostfield: buildFrostfield(),
   lavacave: buildLavacave(),
-  abyss: buildAbyss()
+  abyss: buildAbyss(),
+  bossarena: buildBossArena()
 };
-const ZONE_ORDER = ['town', 'meadow', 'dungeon1', 'dungeon2', 'wasteland', 'frostfield', 'lavacave', 'abyss'];
-const ZONE_MENU_ORDER = ['town', 'meadow', 'wasteland', 'frostfield', 'dungeon1', 'lavacave', 'dungeon2', 'abyss'];
-/* 레벨 200 확장: 상위 4개 사냥터(황무지·협곡·용암·심연)는 플레이어 레벨 25를 넘으면 그만큼 몬스터 레벨이 올라간다.
+const ZONE_ORDER = ['town', 'meadow', 'dungeon1', 'dungeon2', 'wasteland', 'frostfield', 'lavacave', 'abyss', 'bossarena'];
+const ZONE_MENU_ORDER = ['town', 'meadow', 'wasteland', 'frostfield', 'dungeon1', 'lavacave', 'dungeon2', 'abyss', 'bossarena'];
+/* 레벨 300 확장: 상위 4개 사냥터(황무지·협곡·용암·심연)와 보스 전용 투기장은 플레이어 레벨 25를 넘으면 그만큼 몬스터 레벨이 올라간다.
    레벨 25 이하에서는 기존 구간·난이도가 그대로 유지된다. */
-const HIGH_SCALE_ZONES = { wasteland: 1, frostfield: 1, lavacave: 1, abyss: 1 };
+const HIGH_SCALE_ZONES = { wasteland: 1, frostfield: 1, lavacave: 1, abyss: 1, bossarena: 1 };
 const HIGH_SCALE_START = 25;
 
 /* 지역별 맵 메타 후처리: 고체 타일 판정 */

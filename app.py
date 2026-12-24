@@ -10,11 +10,11 @@ from flask import Flask, jsonify, request, send_from_directory, abort
 app = Flask(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ZONES = {"town", "meadow", "dungeon1", "dungeon2", "wasteland", "frostfield", "lavacave", "abyss"}
+ZONES = {"town", "meadow", "dungeon1", "dungeon2", "wasteland", "frostfield", "lavacave", "abyss", "bossarena"}
 TRANSFORMS = {"skeleton", "orc", "darkarcher", "darkknight", "darkmage", "flameknight", "ruinlord"}
 CLASSES = {"knight", "elf", "mage", "darkelf", "lord", "dragoon"}
-MAX_HIT = 2500  # 1회 타격 상한 (비정상 과다 딜 방지 · Lv.200 확장 반영)
-MAX_LEVEL = 200
+MAX_HIT = 4000  # 1회 타격 상한 (비정상 과다 딜 방지 · Lv.300 확장 반영)
+MAX_LEVEL = 300
 
 RAID_BOSSES = [
     ("성터의 군주", 54000),

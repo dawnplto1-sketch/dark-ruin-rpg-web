@@ -96,6 +96,14 @@ const THEMES = {
     },
     seam: '#241c30', crack: '#1a1424', moss: '#43356a', blade: '#5a4a7a', bladeD: '#332a44', flower: '#b89aff', speck: '#4a3f60',
     glow: '#b070ff'
+  },
+  bossarena: {
+    base: {
+      '=': ['#3a2d30', '#433230', '#32262a'], 'c': ['#2e2326', '#35282b', '#291f22'],
+      'y': ['#40242b', '#482830', '#381f26']
+    },
+    seam: '#1b1315', crack: '#110b0d', moss: '#4a2c2c', blade: '#4c3c3e', bladeD: '#2a1f21', flower: '#ff8a6a', speck: '#3c2d2f',
+    glow: '#ff6a4a'
   }
 };
 
@@ -339,6 +347,7 @@ function makePropCanvas(kind, theme, extra) {
         : theme === 'dungeon2' ? { top: '#4a4149', l: '#2e282f', r: '#3b333c', line: '#211c22' }
           : theme === 'lavacave' ? { top: '#4a3432', l: '#241a19', r: '#332423', line: '#150e0e' }
             : theme === 'abyss' ? { top: '#57466c', l: '#2f2540', r: '#3e3154', line: '#1c1528' }
+              : theme === 'bossarena' ? { top: '#4a383a', l: '#241b1d', r: '#332629', line: '#140e10' }
               : { top: '#4d4840', l: '#302c27', r: '#3d3832', line: '#211d19' };
     const N = [ax, ay - 16 - H], E = [ax + 32, ay - H], S = [ax, ay + 16 - H], W = [ax - 32, ay - H];
     poly(g, [W, S, [ax, ay + 16], [ax - 32, ay]], cols.l, cols.line, 1);
@@ -609,11 +618,11 @@ function buildLights(zone) {
     L.push({ fx: p.fx, fy: p.fy, r: 2.6, col: rgb, kind: 'portal', ph: Math.random() * 10 });
   }
   // 신규 지역 바닥 발광 룬·균열 은은한 조명
-  if (zone.theme === 'lavacave' || zone.theme === 'abyss') {
+  if (zone.theme === 'lavacave' || zone.theme === 'abyss' || zone.theme === 'bossarena') {
     for (let y = 1; y < zone.h - 1; y++) for (let x = 1; x < zone.w - 1; x++) {
       const c = zone.grid[y][x];
       if (c === 'v') L.push({ fx: x + 0.5, fy: y + 0.5, r: 1.9, col: [255, 110, 55], kind: 'rune', ph: Math.random() * 10 });
-      else if (c === 'y') L.push({ fx: x + 0.5, fy: y + 0.5, r: 2.0, col: [175, 110, 255], kind: 'rune', ph: Math.random() * 10 });
+      else if (c === 'y') L.push({ fx: x + 0.5, fy: y + 0.5, r: 2.0, col: zone.theme === 'bossarena' ? [255, 105, 80] : [175, 110, 255], kind: 'rune', ph: Math.random() * 10 });
       else if (c === 'l' && ((x * 7 + y * 13) % 11 === 0)) L.push({ fx: x + 0.5, fy: y + 0.5, r: 1.7, col: [255, 120, 60], kind: 'ember', ph: Math.random() * 10 });
     }
   } else if (zone.theme === 'frostfield') {
@@ -638,7 +647,7 @@ function buildMinimapBase(zone) {
   const offX = Math.round((224 - w * sc) / 2), offY = Math.round((224 - h * sc) / 2);
   g.fillStyle = 'rgba(12,10,8,.88)'; g.fillRect(0, 0, 224, 224);
   const th = zone.theme;
-  const dungeonMinimap = th === 'dungeon1' || th === 'dungeon2' || th === 'lavacave' || th === 'abyss';
+  const dungeonMinimap = th === 'dungeon1' || th === 'dungeon2' || th === 'lavacave' || th === 'abyss' || th === 'bossarena';
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = zone.grid[y][x];
     const isSolid = zone.solid[y * w + x] === 1;
@@ -656,12 +665,14 @@ function buildMinimapBase(zone) {
       else if (th === 'frostfield') col = '#5f7f94';
       else if (th === 'lavacave') col = '#241a1a';
       else if (th === 'abyss') col = '#2c2240';
+      else if (th === 'bossarena') col = '#241a1c';
       else col = ch === '#' ? (zone.indoor ? '#4a4238' : '#6a6153') : (ch === '~' ? '#2f5a66' : '#4a4234');
     } else {
       if (th === 'wasteland') col = ch === 'P' ? '#9a7a5e' : ch === ',' ? '#a8704c' : ch === '=' ? '#9a7a5e' : ch === 'x' ? '#6a3a28' : ch === 'a' ? '#9a8678' : '#8a5238';
       else if (th === 'frostfield') col = ch === 'P' ? '#b6c8d6' : ch === ',' ? '#c2d9e6' : ch === 'i' ? '#7fb4d0' : ch === '=' ? '#b6c8d6' : '#9ab8cc';
       else if (th === 'lavacave') col = ch === 'P' ? '#c06a4a' : (ch === 'l' || ch === 'v') ? '#a84a24' : ch === 'c' ? '#302426' : '#3a2c2e';
       else if (th === 'abyss') col = ch === 'P' ? '#c8a8f0' : (ch === 'y' || ch === 'q') ? '#7a52b8' : ch === 'c' ? '#40345a' : '#4a3d60';
+      else if (th === 'bossarena') col = ch === 'P' ? '#d8a05a' : ch === 'y' ? '#8a3a34' : ch === 'c' ? '#33262a' : ch === 'B' ? '#a85a3a' : '#3e2f31';
       else if (dungeonMinimap) col = ch === 'P' ? '#8a8072' : '#625b50';
       else col = ch === '~' ? '#2f5a66' : (ch === ',' ? '#7a6448' : (ch === '=' || ch === 'P' ? '#9b9482' : '#5d6f45'));
     }
@@ -695,9 +706,9 @@ function drawFog(ctx, W, H, t, tint, alpha) {
 }
 
 /* ---------- 지역별 은은한 대기 파티클(재·불티·눈·보랏빛 티끌) ---------- */
-function drawAmbient(ctx, zone, W, H, t) {
+function drawAmbient(ctx, zone, W, H, t, density) {
   const ps = zone.particles; if (!ps) return;
-  const n = ps.count || 24;
+  const n = Math.max(4, Math.round((ps.count || 24) * (density == null ? 1 : density)));
   ctx.save();
   if (ps.kind === 'snow') {
     for (let i = 0; i < n; i++) {
@@ -1173,7 +1184,7 @@ function drawLootIcon(ctx, l, px, py) {
     ctx.font = '10px Galmuri11, Pretendard, sans-serif'; ctx.textAlign = 'center';
     const tw = ctx.measureText(nm).width;
     ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px - tw / 2 - 3, y - 30, tw + 6, 13);
-    if (ITEM_BASE[l.item.base].rar === 'epic' || ITEM_BASE[l.item.base].rar === 'legendary' || ITEM_BASE[l.item.base].rar === 'mythic') { ctx.shadowColor = rar.color; ctx.shadowBlur = 8; }
+    // 고등급 이름표는 shadowBlur 대신 밝은 색으로만 구분한다(모바일 GPU 부담 절감)
     ctx.fillStyle = rar.color; ctx.fillText(nm, px, y - 19);
     ctx.restore();
   }
@@ -1181,6 +1192,38 @@ function drawLootIcon(ctx, l, px, py) {
 function hexA(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+/* ---------- 발열 절감용 캐시: 빛 글로우 스프라이트·어둠 비네트 ---------- */
+/* 매 프레임 createRadialGradient로 그리던 빛을 색상별 1회 생성 캔버스로 대체한다. */
+const GLOW_CACHE = {};
+function glowSprite(r, g, b) {
+  const key = r + ',' + g + ',' + b;
+  if (GLOW_CACHE[key]) return GLOW_CACHE[key];
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const g2 = c.getContext('2d');
+  const gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${r},${g},${b},1)`);
+  gr.addColorStop(0.5, `rgba(${r},${g},${b},0.4)`);
+  gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+  GLOW_CACHE[key] = c;
+  return c;
+}
+let VIG_CACHE = null;
+function vignetteCanvas(W, H, amb, zoom) {
+  const key = W + 'x' + H + ':' + amb.toFixed(2) + ':' + zoom.toFixed(2);
+  if (VIG_CACHE && VIG_CACHE.key === key) return VIG_CACHE.canvas;
+  const maxR = Math.max(W, H) * 0.72;
+  const size = Math.ceil(maxR * 2);
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
+  const g2 = c.getContext('2d');
+  const gr = g2.createRadialGradient(maxR, maxR, 70 * zoom, maxR, maxR, maxR);
+  gr.addColorStop(0, 'rgba(6,4,3,0)');
+  gr.addColorStop(0.55, `rgba(6,4,3,${amb * 0.55})`);
+  gr.addColorStop(1, `rgba(6,4,3,${amb})`);
+  g2.fillStyle = gr; g2.fillRect(0, 0, size, size);
+  VIG_CACHE = { key, canvas: c };
+  return c;
 }
 
 /* ---------- 투사체 ---------- */
@@ -1294,6 +1337,8 @@ function drawFx(ctx, fx, t) {
 /* ---------- 메인 렌더 ---------- */
 function render() {
   const W = view.w, H = view.h, dpr = view.dpr, zoom = view.zoom;
+  const PS = powerSaveOn();
+  let drawPar = 0;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = zone.indoor ? '#0b0908' : '#1a1611';
   ctx.fillRect(0, 0, W, H);
@@ -1393,6 +1438,8 @@ function render() {
   for (const pr of PROJ) drawProjectile(ctx, pr, gTime);
   for (const fx of FX) if (fx.type !== 'ring') drawFx(ctx, fx, gTime);
   for (const pa of PARTS) {
+    drawPar = (drawPar + 1) & 1;
+    if (PS && drawPar) continue; // 절전 모드: 파티클 절반만 그림
     const [px, py] = project(pa.fx, pa.fy);
     const lifeP = pa.life / pa.maxLife;
     ctx.globalAlpha = Math.max(0, Math.min(1, lifeP * 1.4));
@@ -1409,9 +1456,8 @@ function render() {
     ctx.globalAlpha = Math.max(0, Math.min(1, fl.life * 2.4));
     ctx.font = `${Math.round(fl.size * pop)}px Galmuri11, Pretendard, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12,9,7,0.9)';
     const yy = py - fl.z - p * 30;
-    ctx.strokeText(fl.text, px, yy);
+    if (!PS) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12,9,7,0.9)'; ctx.strokeText(fl.text, px, yy); }
     ctx.fillStyle = fl.color; ctx.fillText(fl.text, px, yy);
     ctx.restore();
   }
@@ -1423,46 +1469,45 @@ function render() {
   const pScreenY = H / 2 + (project(P.fx, P.fy)[1] - camWY) * zoom;
   if (amb > 0) {
     const maxR = Math.max(W, H) * 0.72;
-    const gr = ctx.createRadialGradient(pScreenX, pScreenY, 70 * zoom, pScreenX, pScreenY, maxR);
-    gr.addColorStop(0, 'rgba(6,4,3,0)');
-    gr.addColorStop(0.55, `rgba(6,4,3,${amb * 0.55})`);
-    gr.addColorStop(1, `rgba(6,4,3,${amb})`);
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(vignetteCanvas(W, H, amb, zoom), pScreenX - maxR, pScreenY - maxR);
   }
-  // 따뜻한 빛 (가산)
+  // 따뜻한 빛 (가산) — 색상별 캐시 스프라이트로 그림(매 프레임 그라디언트 생성 제거)
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const lt of zone.lights) {
+    // 절전 모드: 장식용 룬·불티·얼음 조명은 생략(화로·포탈·창문 불빛만 유지)
+    if (PS && (lt.kind === 'rune' || lt.kind === 'ember' || lt.kind === 'ice')) continue;
     const [lx, ly] = project(lt.fx, lt.fy);
     const sxp = W / 2 + (lx - camWX) * zoom, syp = H / 2 + (ly - camWY) * zoom - 22 * zoom;
     const R = lt.r * 46 * zoom;
     if (sxp < -R || sxp > W + R || syp < -R || syp > H + R) continue;
     const fl = lt.kind === 'fire' ? (0.82 + 0.18 * Math.sin(gTime * 11 + lt.ph) + 0.06 * Math.sin(gTime * 23 + lt.ph * 2)) : (0.85 + 0.15 * Math.sin(gTime * 2 + lt.ph));
     const inten = lt.kind === 'rune' ? 0.24 : lt.kind === 'ember' ? 0.42 : lt.kind === 'ice' ? 0.72 : 1;
-    const gr = ctx.createRadialGradient(sxp, syp, 0, sxp, syp, R * fl);
-    gr.addColorStop(0, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.30 * fl * inten})`);
-    gr.addColorStop(0.5, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},${0.12 * fl * inten})`);
-    gr.addColorStop(1, `rgba(${lt.col[0]},${lt.col[1]},${lt.col[2]},0)`);
-    ctx.fillStyle = gr; ctx.fillRect(sxp - R, syp - R, R * 2, R * 2);
+    const lspr = glowSprite(lt.col[0], lt.col[1], lt.col[2]);
+    const LR = R * fl;
+    ctx.globalAlpha = Math.min(1, 0.30 * fl * inten);
+    ctx.drawImage(lspr, sxp - LR, syp - LR, LR * 2, LR * 2);
   }
+  ctx.globalAlpha = 1;
   // 플레이어 횃불 느낌 은은한 따뜻함
   {
     const R = 150 * zoom;
-    const gr = ctx.createRadialGradient(pScreenX, pScreenY - 12, 0, pScreenX, pScreenY - 12, R);
-    gr.addColorStop(0, 'rgba(255,190,120,0.10)'); gr.addColorStop(1, 'rgba(255,190,120,0)');
-    ctx.fillStyle = gr; ctx.fillRect(pScreenX - R, pScreenY - R, R * 2, R * 2);
+    ctx.globalAlpha = 0.10;
+    ctx.drawImage(glowSprite(255, 190, 120), pScreenX - R, pScreenY - 12 - R, R * 2, R * 2);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 
   // 불꽃 파티클 (화로)
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  const fireN = PS ? 2 : 4;
   for (const lt of zone.lights) {
     if (lt.kind !== 'fire') continue;
     const [lx, ly] = project(lt.fx, lt.fy);
     const sxp = W / 2 + (lx - camWX) * zoom, syp = H / 2 + (ly - camWY) * zoom - 32 * zoom;
     if (sxp < -40 || sxp > W + 40 || syp < -40 || syp > H + 40) continue;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < fireN; i++) {
       const ph = (gTime * (1.6 + i * 0.27) + lt.ph + i * 0.31) % 1;
       const fx = sxp + Math.sin(gTime * 7 + i * 2.2 + lt.ph) * 4 * zoom;
       const fy = syp - ph * 20 * zoom;
@@ -1473,10 +1518,10 @@ function render() {
   }
   ctx.restore();
 
-  // 초원 안개 / 설원 서리 안개
-  if (zone.fog) drawFog(ctx, W, H, gTime, zone.fogColor, zone.fogAlpha);
+  // 초원 안개 / 설원 서리 안개 (절전 모드에서는 생략)
+  if (zone.fog && !PS) drawFog(ctx, W, H, gTime, zone.fogColor, zone.fogAlpha);
   // 지역별 은은한 대기 파티클 (재·불티·눈·보랏빛 티끌)
-  if (zone.particles) drawAmbient(ctx, zone, W, H, gTime);
+  if (zone.particles) drawAmbient(ctx, zone, W, H, gTime, PS ? 0.35 : 1);
   // 피격 붉은 비네트 / 강화 섬광 등
   if (hurtVig > 0) {
     const a = Math.min(0.6, hurtVig * 0.75);

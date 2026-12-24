@@ -12,7 +12,7 @@ const ON = {
   peers: [], sendingPresence: false,
   pendingDmg: 0, lastHitSent: 0,
   profileTimer: null, socialOpen: false, socialTab: 'raid',
-  timer: null, tickBusy: false, lastRankFetch: 0, chatHistoryLoaded: false
+  timer: null, tickBusy: false, lastRankFetch: 0, chatHistoryLoaded: false, tickN: 0
 };
 const NICK_KEY = 'dark_ruin_rpg_nick';
 const NICK_MAX = 12;
@@ -247,8 +247,20 @@ function setupOnlineUi() {
   const inp = document.getElementById('chatInput');
   if (inp) inp.addEventListener('focus', () => { ON.unread = 0; updateChatBadge(); const log = document.getElementById('chatLog'); if (log) log.scrollTop = log.scrollHeight; });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { tickNow(); }
+    // 화면이 가려지면 폴링을 멈추고, 다시 보이면 재개한다 (배터리·발열 절감)
+    if (document.visibilityState === 'visible') { startOnlineTimer(); tickNow(); }
+    else stopOnlineTimer();
   });
+}
+
+/* 발열 절감: 폴링 간격 2.5초 → 4초, 화면이 가려지면 타이머 자체를 중지 */
+const ONLINE_POLL_MS = 4000;
+function startOnlineTimer() {
+  if (ON.timer || ON.available === false) return;
+  ON.timer = setInterval(() => { tickNow(); }, ONLINE_POLL_MS);
+}
+function stopOnlineTimer() {
+  if (ON.timer) { clearInterval(ON.timer); ON.timer = null; }
 }
 
 function onlineOnPlayStart() {
@@ -259,9 +271,7 @@ function onlineOnPlayStart() {
   pollRaid();
   pushPresence();
   syncProfile(true);
-  if (!ON.timer) {
-    ON.timer = setInterval(() => { tickNow(); }, 2500);
-  }
+  if (document.visibilityState === 'visible') startOnlineTimer();
 }
 function onlineOnZone(zid) {
   if (ON.available) { pushPresence(); }
@@ -274,9 +284,11 @@ function tickNow() {
     pollChat(true); pollRaid(); pushPresence(); syncProfile();
     return;
   }
+  ON.tickN = (ON.tickN || 0) + 1;
   pollChat(false);
   pushPresence();
-  pollRaid();
+  // 공동 레이드 위젯은 사회 탭을 보고 있을 때는 매 틱, 그 외에는 3틱(12초)마다만 갱신
+  if (ON.socialOpen || ON.tickN % 3 === 1) pollRaid();
   if (ON.pendingDmg > 0 && performance.now() - ON.lastHitSent >= 300) flushRaidHit();
   if (ON.socialOpen && ON.socialTab === 'rank' && performance.now() - ON.lastRankFetch > 4000) fetchRank();
   if (ON.profileTimer && performance.now() - ON.profileTimer > 900) { ON.profileTimer = null; syncProfile(); }
@@ -465,6 +477,19 @@ async function flushRaidHit() {
       if (dr.reward) {
         const g = dr.reward_gold || 0;
         S.gold += g; addLog(`레이드 처치 보상 ${g} 골드를 받았습니다.`, '#ffd166');
+        // 공동 레이드 보스 처치 시에도 신화 등급 장비 최소 1개 확정 지급
+        if (typeof rollMythicEquip === 'function') {
+          const mitem = rollMythicEquip();
+          if (mitem) {
+            S.inventory.push(mitem);
+            const mb = ITEM_BASE[mitem.base] || {};
+            const mr = RARITY[mb.rar] || RARITY.mythic;
+            const mn = itemName(mitem);
+            addLog(`[신화] ${mn}${josa(mn, '을', '를')} 획득했습니다! (공동 레이드 격파 보상)`, mr.color);
+            if (typeof uiShowBanner === 'function') uiShowBanner(`[신화] ${mn} 획득!`, '공동 레이드 격파 보상', 2.4, mr.color);
+            if (typeof onlineSystem === 'function') { try { onlineSystem('rare_drop', { item: mb.name, rar: mb.rar }); } catch (e) { } }
+          }
+        }
         saveAll(); sfx('coin');
       }
       pollRaid();

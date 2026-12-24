@@ -131,63 +131,75 @@ function drawClassPreview(cv, sprName) {
 function drawTitleBg() {
   const cv = $('titleBg'); if (!cv) return;
   const g = cv.getContext('2d');
-  let W = 0, H = 0, dpr = 1, embers = [];
+  let W = 0, H = 0, dpr = 1, embers = [], bg = null, lastT = 0;
+  function buildStatic() {
+    // 변경이 없는 배경(그라디언트·성터 실루엣·바닥 안개)은 오프스크린에 한 번만 그려 재사용한다
+    bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+    const b = bg.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const gr = b.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#0f0b09'); gr.addColorStop(0.45, '#1a120e'); gr.addColorStop(0.78, '#2b1a11'); gr.addColorStop(1, '#0d0907');
+    b.fillStyle = gr; b.fillRect(0, 0, W, H);
+    const mg = b.createRadialGradient(W * 0.78, H * 0.16, 0, W * 0.78, H * 0.16, Math.max(W, H) * 0.42);
+    mg.addColorStop(0, 'rgba(232,190,130,0.22)'); mg.addColorStop(1, 'rgba(232,190,130,0)');
+    b.fillStyle = mg; b.fillRect(0, 0, W, H);
+    b.fillStyle = '#090605';
+    const base = H * 0.9;
+    b.beginPath(); b.moveTo(0, H); b.lineTo(0, base);
+    const towers = [[0.06, 0.20, 0.05], [0.13, 0.30, 0.04], [0.22, 0.24, 0.06], [0.30, 0.14, 0.09], [0.70, 0.14, 0.09], [0.78, 0.26, 0.06], [0.86, 0.32, 0.04], [0.94, 0.20, 0.05]];
+    for (const [x, h, w] of towers) {
+      const bx = x * W, bw = w * W, bh = h * H;
+      b.lineTo(bx - bw / 2, base - bh * 0.72);
+      b.lineTo(bx - bw / 2, base - bh);
+      b.lineTo(bx - bw * 0.26, base - bh);
+      b.lineTo(bx - bw * 0.26, base - bh * 1.07);
+      b.lineTo(bx - bw * 0.08, base - bh * 1.07);
+      b.lineTo(bx - bw * 0.08, base - bh);
+      b.lineTo(bx + bw * 0.08, base - bh);
+      b.lineTo(bx + bw * 0.08, base - bh * 1.07);
+      b.lineTo(bx + bw * 0.26, base - bh * 1.07);
+      b.lineTo(bx + bw * 0.26, base - bh);
+      b.lineTo(bx + bw / 2, base - bh);
+      b.lineTo(bx + bw / 2, base - bh * 0.72);
+    }
+    b.lineTo(W, base); b.lineTo(W, H); b.closePath(); b.fill();
+    const fg = b.createLinearGradient(0, H * 0.72, 0, H);
+    fg.addColorStop(0, 'rgba(60,44,30,0)'); fg.addColorStop(1, 'rgba(40,28,18,0.5)');
+    b.fillStyle = fg; b.fillRect(0, H * 0.72, W, H * 0.28);
+  }
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.25, window.devicePixelRatio || 1);
     W = cv.clientWidth || window.innerWidth; H = cv.clientHeight || window.innerHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     embers = [];
-    for (let i = 0; i < 34; i++) embers.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.02, vy: -(0.025 + Math.random() * 0.05), r: 0.8 + Math.random() * 2.0, a: 0.25 + Math.random() * 0.55, ph: Math.random() * 6, c: Math.random() < 0.5 ? '#ffb45a' : '#ff8a4a' });
+    for (let i = 0; i < 24; i++) embers.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - 0.5) * 0.02, vy: -(0.025 + Math.random() * 0.05), r: 0.8 + Math.random() * 2.0, a: 0.25 + Math.random() * 0.55, ph: Math.random() * 6, c: Math.random() < 0.5 ? '#ffb45a' : '#ff8a4a' });
+    buildStatic();
   }
   function frame(ts) {
     const scr = $('classScreen');
     if (scr && scr.classList.contains('active')) requestAnimationFrame(frame);
     else { setTimeout(() => { if (scr && scr.classList.contains('active')) requestAnimationFrame(frame); }, 400); return; }
+    // 발열 절감: 화면이 숨겨져 있으면 그리지 않고, 초당 20프레임으로 제한한다
+    if (document.hidden) return;
+    if (ts - lastT < 48) return;
+    const step = lastT ? Math.min(0.1, (ts - lastT) / 1000) : 0.016;
+    lastT = ts;
     if (!W) resize();
     const t = ts / 1000;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(bg, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, '#0f0b09'); gr.addColorStop(0.45, '#1a120e'); gr.addColorStop(0.78, '#2b1a11'); gr.addColorStop(1, '#0d0907');
-    g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    // 달무리
-    const mg = g.createRadialGradient(W * 0.78, H * 0.16, 0, W * 0.78, H * 0.16, Math.max(W, H) * 0.42);
-    mg.addColorStop(0, 'rgba(232,190,130,0.22)'); mg.addColorStop(1, 'rgba(232,190,130,0)');
-    g.fillStyle = mg; g.fillRect(0, 0, W, H);
-    // 성터 실루엣
-    g.fillStyle = '#090605';
-    const base = H * 0.9;
-    g.beginPath(); g.moveTo(0, H); g.lineTo(0, base);
-    const towers = [[0.06, 0.20, 0.05], [0.13, 0.30, 0.04], [0.22, 0.24, 0.06], [0.30, 0.14, 0.09], [0.70, 0.14, 0.09], [0.78, 0.26, 0.06], [0.86, 0.32, 0.04], [0.94, 0.20, 0.05]];
-    for (const [x, h, w] of towers) {
-      const bx = x * W, bw = w * W, bh = h * H;
-      g.lineTo(bx - bw / 2, base - bh * 0.72);
-      g.lineTo(bx - bw / 2, base - bh);
-      g.lineTo(bx - bw * 0.26, base - bh);
-      g.lineTo(bx - bw * 0.26, base - bh * 1.07);
-      g.lineTo(bx - bw * 0.08, base - bh * 1.07);
-      g.lineTo(bx - bw * 0.08, base - bh);
-      g.lineTo(bx + bw * 0.08, base - bh);
-      g.lineTo(bx + bw * 0.08, base - bh * 1.07);
-      g.lineTo(bx + bw * 0.26, base - bh * 1.07);
-      g.lineTo(bx + bw * 0.26, base - bh);
-      g.lineTo(bx + bw / 2, base - bh);
-      g.lineTo(bx + bw / 2, base - bh * 0.72);
-    }
-    g.lineTo(W, base); g.lineTo(W, H); g.closePath(); g.fill();
     // 창 불빛
+    const base = H * 0.9;
     for (let i = 0; i < 14; i++) {
       const x = (0.08 + hash2(i, 3, 11) * 0.84) * W, y = base - (0.05 + hash2(i, 5, 11) * 0.16) * H;
       const fl = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
       g.fillStyle = `rgba(255,170,80,${0.25 + fl * 0.45})`;
       g.fillRect(x, y, 2.5, 3.5);
     }
-    // 바닥 안개
-    const fg = g.createLinearGradient(0, H * 0.72, 0, H);
-    fg.addColorStop(0, 'rgba(60,44,30,0)'); fg.addColorStop(1, 'rgba(40,28,18,0.5)');
-    g.fillStyle = fg; g.fillRect(0, H * 0.72, W, H * 0.28);
     // 불티
     for (const e of embers) {
-      e.x += e.vx * 0.016; e.y += e.vy * 0.016;
+      e.x += e.vx * step; e.y += e.vy * step;
       if (e.y < -0.05) { e.y = 1.05; e.x = Math.random(); }
       if (e.x < -0.05) e.x = 1.05; if (e.x > 1.05) e.x = -0.05;
       const px = e.x * W + Math.sin(t * 1.3 + e.ph) * 14, py = e.y * H;
@@ -225,6 +237,7 @@ function uiOnPlayStart() {
     } else btn.classList.add('hidden');
   }
   updateSoundBtn();
+  if (typeof updatePowerBtn === 'function') updatePowerBtn();
   uiRenderLog();
   if (typeof applyNickToHud === 'function') applyNickToHud();
   uiUpdateAutoButton(true);
@@ -268,6 +281,15 @@ function updateSoundBtn() {
   const b = $('btnSound');
   if (b) { b.textContent = S.sound ? '소리' : '소리✕'; b.style.opacity = S.sound ? '1' : '0.6'; }
 }
+function updatePowerBtn() {
+  const b = $('btnPower');
+  if (!b) return;
+  const on = typeof powerSaveOn === 'function' ? powerSaveOn() : false;
+  b.textContent = on ? '절전 ON' : '절전 OFF';
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.title = on ? '절전(저발열) 모드 켜짐 — 누르면 끄기' : '절전(저발열) 모드 꺼짐 — 누르면 켜기';
+}
 function updateHudHeight() {
   const hud = $('classicHud');
   if (!hud) return;
@@ -278,6 +300,12 @@ function updateHudHeight() {
 /* ---------- 상호작용 버튼 / HUD 프레임 ---------- */
 let hudAcc = 0, miniAcc = 0, buffAcc = 0, lastBuffText = '';
 let lastInteractKey = null;
+/* 매 프레임 반복되는 DOM 쓰기를 줄이기 위한 마지막 값 캐시 (발열·CPU 절감) */
+const SK_LAST = { bg: [-1, -1, -1], op: ['', '', ''], stam: -1 };
+const BAR_LAST = { bossKey: '', bossPhase: '', bossW: '', bossShow: null, tKey: '', tW: '', tShow: null };
+const HUD_LAST = {};
+function hudSetTxt(id, val) { if (HUD_LAST['t:' + id] === val) return; const e = $(id); if (!e) return; HUD_LAST['t:' + id] = val; e.textContent = val; }
+function hudSetW(id, val) { if (HUD_LAST['w:' + id] === val) return; const e = $(id); if (!e) return; HUD_LAST['w:' + id] = val; e.style.width = val; }
 function uiFrame(dt) {
   if (!zone || !P) return;
   uiUpdateAutoButton(false);
@@ -305,7 +333,7 @@ function uiFrame(dt) {
       lastInteractKey = null;
     }
   }
-  // 스킬 쿨타임 링 (매 프레임)
+  // 스킬 쿨타임 링 — 값이 바뀔 때만 스타일을 쓴다(매 프레임 conic-gradient 재설정 방지)
   if (S.cls) {
     const c = CLASSES[S.cls];
     for (let i = 0; i < 3; i++) {
@@ -315,20 +343,29 @@ function uiFrame(dt) {
       const cdEl = btn.querySelector('.sk-cd');
       if (cdEl && info) {
         const cd = P.skillCd[i];
-        const deg = cd > 0 ? (cd / info.cd) * 360 : 0;
-        cdEl.style.background = deg > 0 ? `conic-gradient(rgba(8,6,5,.84) ${deg}deg, transparent 0deg)` : 'none';
+        const deg = cd > 0 ? Math.ceil((cd / info.cd) * 360) : 0;
+        if (SK_LAST.bg[i] !== deg) {
+          SK_LAST.bg[i] = deg;
+          cdEl.style.background = deg > 0 ? `conic-gradient(rgba(8,6,5,.84) ${deg}deg, transparent 0deg)` : 'none';
+        }
       }
-      btn.style.opacity = (info && P.mp < info.mp) ? '0.62' : '1';
+      const dim = (info && P.mp < info.mp) ? '0.62' : '1';
+      if (SK_LAST.op[i] !== dim) { SK_LAST.op[i] = dim; btn.style.opacity = dim; }
     }
     const stEl = document.querySelector('#btnDodge .st-ring');
     if (stEl) {
       const s = P.stamina || 0;
-      stEl.style.background = s < 100 ? `conic-gradient(rgba(6,8,12,.72) ${(100 - s) / 100 * 360}deg, transparent 0deg)` : 'none';
+      const sdeg = s < 100 ? Math.ceil((100 - s) / 100 * 360) : 0;
+      if (SK_LAST.stam !== sdeg) {
+        SK_LAST.stam = sdeg;
+        stEl.style.background = sdeg > 0 ? `conic-gradient(rgba(6,8,12,.72) ${sdeg}deg, transparent 0deg)` : 'none';
+      }
     }
   }
+  const PSF = powerSaveOn();
   miniAcc += dt; buffAcc += dt; hudAcc += dt;
-  if (miniAcc > 0.14) { miniAcc = 0; try { drawMinimap(); } catch (e) { } }
-  if (buffAcc > 0.2) {
+  if (miniAcc > (PSF ? 0.28 : 0.14)) { miniAcc = 0; try { drawMinimap(); } catch (e) { } }
+  if (buffAcc > 0.25) {
     buffAcc = 0;
     const chips = $('buffChips');
     if (chips) {
@@ -350,30 +387,30 @@ function uiFrame(dt) {
       }
     }
   }
-  if (hudAcc > 0.08) { hudAcc = 0; uiUpdateHud(false); }
+  if (hudAcc > (PSF ? 0.16 : 0.08)) { hudAcc = 0; uiUpdateHud(false); }
   // 타깃 바 / 보스 바
   updateTargetBars();
 }
 function uiUpdateHud(force) {
   if (!S.cls || !ST.maxHp) return;
   const hp = Math.max(0, Math.ceil(P.hp)), mp = Math.max(0, Math.ceil(P.mp));
-  $('hpFill').style.width = clamp(P.hp / ST.maxHp * 100, 0, 100) + '%';
-  $('hpTxt').textContent = hp + '/' + ST.maxHp;
-  $('mpFill').style.width = clamp(P.mp / ST.maxMp * 100, 0, 100) + '%';
-  $('mpTxt').textContent = mp + '/' + ST.maxMp;
+  hudSetW('hpFill', clamp(P.hp / ST.maxHp * 100, 0, 100) + '%');
+  hudSetTxt('hpTxt', hp + '/' + ST.maxHp);
+  hudSetW('mpFill', clamp(P.mp / ST.maxMp * 100, 0, 100) + '%');
+  hudSetTxt('mpTxt', mp + '/' + ST.maxMp);
   const need = expNeed(S.level);
   const atMax = S.level >= MAX_LEVEL;
-  $('xpFill').style.width = atMax ? '100%' : clamp(S.exp / need * 100, 0, 100) + '%';
-  $('xpTxt').textContent = atMax ? 'MAX' : (S.exp / need * 100).toFixed(1) + '%';
-  $('acTxt').textContent = ST.ac;
+  hudSetW('xpFill', atMax ? '100%' : clamp(S.exp / need * 100, 0, 100) + '%');
+  hudSetTxt('xpTxt', atMax ? 'MAX' : (S.exp / need * 100).toFixed(1) + '%');
+  hudSetTxt('acTxt', String(ST.ac));
   const sat = Math.round(S.satiety);
-  $('satFill').style.width = clamp(sat, 0, 100) + '%';
-  $('satFill').classList.toggle('low', sat <= 20);
-  $('satTxt').textContent = sat + '%';
-  $('goldVal').textContent = S.gold;
-  const zn = $('zoneName'); if (zn) zn.textContent = zone ? zone.name : '';
-  $('charLv').textContent = 'Lv.' + S.level;
-  $('charCls').textContent = CLASSES[S.cls].name;
+  hudSetW('satFill', clamp(sat, 0, 100) + '%');
+  if (HUD_LAST.satLow !== (sat <= 20)) { HUD_LAST.satLow = (sat <= 20); $('satFill').classList.toggle('low', sat <= 20); }
+  hudSetTxt('satTxt', sat + '%');
+  hudSetTxt('goldVal', String(S.gold));
+  const zn = $('zoneName'); if (zn) { const zname = zone ? zone.name : ''; if (HUD_LAST.zn !== zname) { HUD_LAST.zn = zname; zn.textContent = zname; } }
+  hudSetTxt('charLv', 'Lv.' + S.level);
+  hudSetTxt('charCls', CLASSES[S.cls].name);
   const cnEl = $('charName');
   if (cnEl && typeof getNick === 'function') {
     const nm = getNick();
@@ -407,19 +444,23 @@ function updateTargetBars() {
   for (const m of MON) { if (m.boss && !m.dead && m.alive && (m.aggro || m.hp < m.maxHp)) { boss = m; break; } }
   if (bb) {
     if (boss) {
-      $('bossName').textContent = boss.name;
-      $('bossPhase').textContent = boss.phase2 ? '2단계 · 분노' : '1단계';
-      $('bossFill').style.width = clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%';
-      bb.classList.remove('hidden');
-    } else bb.classList.add('hidden');
+      if (BAR_LAST.bossKey !== boss.uid + boss.name) { BAR_LAST.bossKey = boss.uid + boss.name; $('bossName').textContent = boss.name; }
+      const ph = boss.phase2 ? '2단계 · 분노' : '1단계';
+      if (BAR_LAST.bossPhase !== ph) { BAR_LAST.bossPhase = ph; $('bossPhase').textContent = ph; }
+      const w = Math.round(clamp(boss.hp / boss.maxHp * 100, 0, 100)) + '%';
+      if (BAR_LAST.bossW !== w) { BAR_LAST.bossW = w; $('bossFill').style.width = w; }
+      if (BAR_LAST.bossShow !== true) { BAR_LAST.bossShow = true; bb.classList.remove('hidden'); }
+    } else if (BAR_LAST.bossShow !== false) { BAR_LAST.bossShow = false; bb.classList.add('hidden'); }
   }
   if (tb) {
     const t = P.target;
     if (t && !t.dead && t.alive && !t.boss && !t.dummy && MON.indexOf(t) >= 0) {
-      $('targetName').textContent = `${t.name} Lv.${t.lv}`;
-      $('targetFill').style.width = clamp(t.hp / t.maxHp * 100, 0, 100) + '%';
-      tb.classList.remove('hidden');
-    } else tb.classList.add('hidden');
+      const nm = `${t.name} Lv.${t.lv}`;
+      if (BAR_LAST.tKey !== nm) { BAR_LAST.tKey = nm; $('targetName').textContent = nm; }
+      const w = Math.round(clamp(t.hp / t.maxHp * 100, 0, 100)) + '%';
+      if (BAR_LAST.tW !== w) { BAR_LAST.tW = w; $('targetFill').style.width = w; }
+      if (BAR_LAST.tShow !== true) { BAR_LAST.tShow = true; tb.classList.remove('hidden'); }
+    } else if (BAR_LAST.tShow !== false) { BAR_LAST.tShow = false; tb.classList.add('hidden'); }
   }
 }
 
@@ -1328,7 +1369,7 @@ function buildEnhanceAnim(body) {
   requestAnimationFrame(tick);
 }
 function drawAnvilStage(cv, t, p, info) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(1.25, window.devicePixelRatio || 1);
   const W = cv.clientWidth || 300, H = cv.clientHeight || 168;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d');
@@ -1447,6 +1488,7 @@ function openGuard() {
       '훈련장의 허수아비는 레벨과 상관없이 언제든 경험치를 주지. 검을 익히기에 좋아.',
       '북문 포탈로 안개 초원(초원 필드)으로 나가면, 그 안의 포탈로 해골 묘실 1층과 검은 성터 2층이 이어진다네. 2층에는 「성터의 군주」가 잠들어 있지.',
       '서쪽 관문 포탈은 잿빛 황무지, 동쪽 관문 포탈은 얼어붙은 협곡으로 이어진다네. 황무지 너머에는 용암 동굴, 협곡 너머에는 심연의 신전이 있지. 용암 동굴에는 「화염 군주 이그니스」, 심연의 신전에는 「심연의 제왕」이 군림하고 있으니 조심하게.',
+      '「지역 이동」 목록 맨 아래의 군주의 투기장은 일반 몬스터 없이 보스만 되살아나는 전용 투기장이라네. 고블린 족장·오크 대장군·성터의 군주·서리 군주·화염 군주·심연의 제왕 6종이 자리를 지키고, 어느 보스든 처치할 때마다 신화 등급 장비가 최소 하나씩은 반드시 나오지.',
       '오른쪽 미니맵이나 「지역 이동」 버튼을 누르면 어느 지역이든 한 번에 이동할 수 있지. 변신 주문서는 10레벨마다 새로운 모습이 열리고 1시간(60분) 동안 유지된다네.',
       '무기는 +6까지 안전하지만 +7부터 실패하면 장비가 사라진다네. 대장장이에게 신중히 맡기게.'
     ];
@@ -1460,14 +1502,14 @@ function openGuard() {
 }
 function audioRef() { if (typeof audioInit === 'function') audioInit(); }
 
-/* ---------- 지역 이동 모달 (8개 지역 레벨 제한 없이 한 번에 즉시 이동) ---------- */
+/* ---------- 지역 이동 모달 (9개 지역 레벨 제한 없이 한 번에 즉시 이동) ---------- */
 function openRegionModal() {
   if (typeof modalIsOpen === 'function' && modalIsOpen()) return;
   audioInit(); sfx('ui');
   showModal('지역 이동', buildRegionBody);
 }
 function buildRegionBody(body) {
-  body.appendChild(el('div', 'help-text region-help', '8개 지역을 레벨 제한 없이 한 번에 이동할 수 있습니다. 지역을 탭하면 즉시 이동합니다.'));
+  body.appendChild(el('div', 'help-text region-help', '9개 지역을 레벨 제한 없이 한 번에 이동할 수 있습니다. 지역을 탭하면 즉시 이동합니다.'));
   const grid = el('div', 'region-grid');
   for (const zid of ZONE_MENU_ORDER) {
     const z = ZONES[zid];
@@ -1864,6 +1906,7 @@ function uiBoot() {
     });
   }
   $('btnSound').addEventListener('click', () => { audioInit(); sfxSetOn(!S.sound); updateSoundBtn(); if (S.sound) sfx('ui'); });
+  const pwrBtn = $('btnPower'); if (pwrBtn) pwrBtn.addEventListener('click', () => { audioInit(); sfx('ui'); setPowerSave(!powerSaveOn()); });
   const openNewGame = () => { audioInit(); sfx('ui'); openNewGameConfirm(); };
   const ngHud = $('btnNewGame'); if (ngHud) ngHud.addEventListener('click', openNewGame);
   const ngTitle = $('btnNewGameTitle'); if (ngTitle) ngTitle.addEventListener('click', openNewGame);

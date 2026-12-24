@@ -17,7 +17,7 @@ const S = {
   scrolls: { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 },
   weapon: null, armor: null, shirt: null, gloves: null, cloak: null, ring1: null, ring2: null, amulet: null, inventory: [],
   stats: null, statPoints: 0, satiety: 100, alignment: 0,
-  bossKills: 0, bestZone: 0, sound: true, kills: 0,
+  bossKills: 0, bestZone: 0, sound: true, kills: 0, powerSave: true,
   dolls: { owned: {}, active: null }
 };
 let ST = {};
@@ -228,6 +228,7 @@ function saveAll(force) {
   lsSetDiff(KEYS.satiety, Math.round(S.satiety * 10) / 10); lsSetDiff(KEYS.alignment, S.alignment);
   lsSetDiff(KEYS.bossKills, S.bossKills); lsSetDiff(KEYS.bestZone, S.bestZone);
   lsSetDiff(KEYS.sound, S.sound ? '1' : '0'); lsSetDiff(KEYS.kills, S.kills || 0);
+  lsSetDiff(KEYS.powerSave, S.powerSave ? '1' : '0');
   if (S.dolls) { try { lsSetDiff(KEYS.dolls, JSON.stringify(S.dolls)); } catch (e) { } }
   if (typeof saveAutoState === 'function') { try { saveAutoState(false); } catch (e) { } }
 }
@@ -257,6 +258,8 @@ function loadAll() {
   S.bossKills = Math.max(0, Math.round(numOr(lsGet(KEYS.bossKills), 0)));
   S.bestZone = Math.max(0, Math.round(numOr(lsGet(KEYS.bestZone), 0)));
   const snd = lsGet(KEYS.sound); S.sound = snd == null ? true : snd === '1';
+  // 절전(저발열) 모드: 저장값이 없으면 기본 켜짐(모바일 친화 기본값)
+  const psv = lsGet(KEYS.powerSave); S.powerSave = psv == null ? true : psv === '1';
   S.kills = Math.max(0, Math.round(numOr(lsGet(KEYS.kills), 0)));
   // 마법인형 저장값 (없던 저장도 안전하게 기본값으로 초기화)
   const dl = jsonOr(lsGet(KEYS.dolls), null);
@@ -282,7 +285,7 @@ function loadAll() {
   for (const it of S.inventory) if (it.uid > maxUid) maxUid = it.uid;
   uidSeq = maxUid + 1;
   P.cls = cls;
-  // 만렙 확장(200): 예전 만렙 60에서 멈춰 쌓여 있던 경험치도 이어서 반영한다.
+  // 만렙 확장(300): 예전 만렙 60·200에서 멈춰 쌓여 있던 경험치도 이어서 반영한다.
   let lvUps = 0;
   while (S.exp >= expNeed(S.level) && S.level < MAX_LEVEL) { S.exp -= expNeed(S.level); S.level++; S.statPoints++; lvUps++; }
   recalc();
@@ -380,7 +383,7 @@ function sellPrice(item) {
   const b = ITEM_BASE[item.base];
   return Math.round((RARITY[b.rar].sell + (item.enh || 0) * 20 + randOptSellBonus(item)) * (1 + (S.stats.CHA - 10) * 0.01));
 }
-/* ---------- 레벨 200 확장: 상위 사냥터 몬스터 스케일 ---------- */
+/* ---------- 레벨 300 확장: 상위 사냥터·보스 투기장 몬스터 스케일 ---------- */
 function scaledMonsterLv(baseLv, zoneId) {
   const zid = zoneId || (typeof zone !== 'undefined' && zone ? zone.id : '');
   if (!HIGH_SCALE_ZONES[zid]) return baseLv;
@@ -467,8 +470,17 @@ function loadZone(zid, fromZid, opts = {}) {
   zone.spawnState = [];
   for (const s of (zone.spawns || [])) zone.spawnState.push({ fx: s.fx, fy: s.fy, type: s.type, alive: null, timer: 0 });
   for (const st of zone.spawnState) spawnFromState(st, true);
-  zone.bossState = null;
+  zone.bossState = null; zone.bossStates = null;
   if (zone.boss) { zone.bossState = { alive: true, timer: 0 }; const bd = MONSTERS[zone.boss.type] || MONSTERS.boss; spawnMonster(zone.boss.type, zone.boss.fx, zone.boss.fy, scaledMonsterLv(bd.lv, zone.id), {}); }
+  // 보스 전용 맵: 일반 몬스터 없이 로스터의 보스들만 각자 리스폰 타이머로 등장
+  else if (Array.isArray(zone.bossRoster) && zone.bossRoster.length) {
+    zone.bossStates = zone.bossRoster.map((bs) => ({ alive: true, timer: 0, respawn: bs.respawn || 20 }));
+    for (let i = 0; i < zone.bossRoster.length; i++) {
+      const bs = zone.bossRoster[i];
+      const bd = MONSTERS[bs.type] || MONSTERS.boss;
+      spawnMonster(bs.type, bs.fx, bs.fy, scaledMonsterLv(bd.lv, zone.id), { bossSlot: i });
+    }
+  }
   for (const sc of (zone.scarecrows || [])) spawnMonster('scar', sc.fx, sc.fy, 1, {});
   const pp = project(P.fx, P.fy); camWX = pp[0]; camWY = pp[1];
   const zi = ZONE_ORDER.indexOf(zid); if (zi > S.bestZone) S.bestZone = zi;
@@ -494,7 +506,7 @@ function spawnMonster(type, fx, fy, lv, opts) {
     spd: d.spd, boss: !!d.boss, dummy: !!d.dummy, seed: Math.random(),
     state: 'idle', stateT: 0, cd: 0.6 + Math.random() * 0.8, aggro: false, aimAng: 0, face: 0,
     kx: 0, ky: 0, hitFlash: 0, slowT: 0, stunT: 0, dead: false, deadT: 0, alive: true,
-    spawnRec: (opts && opts.spawnRec) || null, pat: 0, phase2: false, enraged: false, seq: 0,
+    spawnRec: (opts && opts.spawnRec) || null, bossSlot: (opts && opts.bossSlot != null) ? opts.bossSlot : -1, pat: 0, phase2: false, enraged: false, seq: 0,
     didFollow: false, strafeDir: Math.random() < 0.5 ? 1 : -1, teleRef: null, curDef: null, curKind: null,
     dashX: 0, dashY: 0, dashSpeed: 0, dashT: 0, dashHit: false, dashMult: 1, slamFx: fx, slamFy: fy, lastNoExpLog: -99
   };
@@ -820,7 +832,10 @@ function killMonster(m, opts = {}) {
     shake = Math.max(shake, 12); goldFlash = Math.max(goldFlash, 0.5);
     FX.push({ type: 'burst', fx: m.fx, fy: m.fy, z: 24, r: 3.4, t: 0, dur: 0.6, color: 'rgba(255,120,50,0.6)' });
     FX.push({ type: 'ring', fx: m.fx, fy: m.fy, r: 3.4, t: 0, dur: 0.6, color: 'rgba(255,200,120,0.9)', lw: 4 });
-    if (zone.bossState) { zone.bossState.alive = false; zone.bossState.timer = 75; }
+    if (m.bossSlot >= 0 && zone.bossStates && zone.bossStates[m.bossSlot]) {
+      const bst = zone.bossStates[m.bossSlot];
+      bst.alive = false; bst.timer = bst.respawn || 20;
+    } else if (zone.bossState) { zone.bossState.alive = false; zone.bossState.timer = 75; }
     const bmeta = MONSTERS[m.type] || {};
     if (typeof uiShowBanner === 'function') uiShowBanner(`${m.name} 처치!`, bmeta.bossKillSub || '검은 성터의 어둠이 걷힙니다', 2.8, '#ffd27a');
     addLog(`${m.name}${josa(m.name, '을', '를')} 처치했습니다! 전리품이 쏟아집니다!`, '#ffd27a');
@@ -1538,6 +1553,12 @@ function rollEquip(kindPref, rarPref) {
   const b = pickBaseByRar(kind, rar);
   return { uid: uidSeq++, kind: b.kind, base: b.id, cls: 'any', enh: 0, opts: rollRandomOptions(b.rar, b.kind) };
 }
+/* 보스 확정 신화 드랍: 신화 장비 7부위(무기·갑옷·티·장갑·망토·반지·목걸이)에서 균등하게 1개 */
+const MYTHIC_DROP_KINDS = ['weapon', 'armor', 'shirt', 'gloves', 'cloak', 'ring', 'amulet'];
+function rollMythicEquip() {
+  const kind = randomPick(MYTHIC_DROP_KINDS);
+  return rollEquip(kind, 'mythic');
+}
 /* 지역별 영웅(epic)·전설(legendary)·신화(mythic) 드롭 확률 */
 const HIGH_DROP_RATES = {
   meadow: { epic: 0.004 },
@@ -1602,6 +1623,8 @@ function spawnDrops(m) {
     drops.push({ kind: 'equip', item: rollEquip(randomPick(['ring', 'amulet', 'cloak', 'gloves', 'shirt', 'armor']), Math.random() < 0.12 ? 'legendary' : Math.random() < 0.5 ? 'epic' : 'rare') });
     drops.push({ kind: 'equip', item: rollEquip(randomPick(['amulet', 'ring', 'cloak']), 'advanced') });
     }
+    // 모든 보스 처치 시 신화 등급 장비 최소 1개 확정 드랍 (기존 보스·투기장 보스 공통)
+    drops.push({ kind: 'equip', item: rollMythicEquip() });
   } else {
     const g0 = d.gold[0], g1 = d.gold[1];
     const gdl = Math.max(0, (m.lv || d.lv) - d.lv);
@@ -2550,6 +2573,22 @@ function updateSpawners(dt) {
       } else zone.bossState.timer = 3;
     }
   }
+  // 보스 전용 맵: 로스터 보스 개별 리스폰
+  if (zone.bossStates) {
+    for (let i = 0; i < zone.bossStates.length; i++) {
+      const bst = zone.bossStates[i];
+      if (bst.alive) continue;
+      bst.timer -= dt;
+      if (bst.timer <= 0) {
+        const bs = zone.bossRoster[i]; const bd = MONSTERS[bs.type] || MONSTERS.boss;
+        if (Math.hypot(P.fx - bs.fx, P.fy - bs.fy) > 6) {
+          spawnMonster(bs.type, bs.fx, bs.fy, scaledMonsterLv(bd.lv, zone.id), { bossSlot: i });
+          bst.alive = true;
+          addLog(`${bd.name}${josa(bd.name, '이', '가')} 다시 깨어났습니다!`, '#ff8a6a');
+        } else bst.timer = 2;
+      }
+    }
+  }
 }
 
 /* ---------- 투사체 업데이트 ---------- */
@@ -2812,12 +2851,22 @@ function update(dt) {
 }
 function attackHeldNow() { return attackTouchHeld || attackKeyHeld; }
 
-/* ---------- 캔버스 크기/줌 ---------- */
+/* ---------- 캔버스 크기/줌 · 절전(저발열) 설정 ---------- */
+function powerSaveOn() { return !!(S && S.powerSave); }
+function renderDprCap() { return powerSaveOn() ? 1.0 : 1.25; }
+function setPowerSave(on) {
+  S.powerSave = !!on;
+  lsSet(KEYS.powerSave, S.powerSave ? '1' : '0');
+  resizeCanvas();
+  if (typeof updatePowerBtn === 'function') updatePowerBtn();
+  addLog(S.powerSave ? '절전(저발열) 모드 켜짐 · 24fps · 해상도 낮춤 · 장식 이펙트 최소화' : '절전 모드 꺼짐 · 30fps · 선명한 화면 · 이펙트 전체', '#cfe0b0');
+  saveAll();
+}
 function resizeCanvas() {
   const canvas = document.getElementById('gameCanvas');
   if (!canvas) return;
   const W = window.innerWidth, H = window.innerHeight;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(renderDprCap(), window.devicePixelRatio || 1);
   view.w = W; view.h = H; view.dpr = dpr;
   view.zoom = clamp(Math.min(W / 430, H / 600), 0.72, 1.5);
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -3034,10 +3083,17 @@ function beginPlay() {
   }
 }
 
-/* ---------- 메인 루프 ---------- */
-let lastTs = 0;
+/* ---------- 메인 루프 ----------
+   발열 절감: 기본 30fps 상한(절전 모드 24fps), 화면이 숨겨지면(document.hidden) 루프 정지,
+   모달이 열려 있는 동안에는 월드 렌더를 건너뛴다. */
+const FPS_NORMAL = 30, FPS_POWER = 24;
+let lastTs = 0, lastRenderTs = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
+  if (typeof document !== 'undefined' && document.hidden) { lastTs = ts / 1000; return; }
+  const minGap = 1000 / (powerSaveOn() ? FPS_POWER : FPS_NORMAL);
+  if (lastRenderTs && ts - lastRenderTs < minGap - 2) return;
+  lastRenderTs = ts;
   if (!running) { lastTs = ts / 1000; return; }
   const now = ts / 1000;
   let dt = now - lastTs; lastTs = now;
@@ -3045,7 +3101,7 @@ function frame(ts) {
   dt = Math.min(0.05, dt);
   if (typeof modalIsOpen === 'function' && modalIsOpen()) {
     updateShake(dt * 0.5);
-    render();
+    // 모달이 월드 화면을 가리므로 뒤쪽 월드 렌더는 생략한다(상단 HUD·배너만 갱신)
     if (typeof uiFrame === 'function') uiFrame(dt);
     return;
   }
