@@ -18,6 +18,7 @@ const S = {
   weapon: null, armor: null, shirt: null, gloves: null, cloak: null, ring1: null, ring2: null, amulet: null, inventory: [],
   stats: null, statPoints: 0, satiety: 100, alignment: 0,
   bossKills: 0, bestZone: 0, sound: true, kills: 0, powerSave: true,
+  autoSell: 'off',
   dolls: { owned: {}, active: null }
 };
 let ST = {};
@@ -229,6 +230,7 @@ function saveAll(force) {
   lsSetDiff(KEYS.bossKills, S.bossKills); lsSetDiff(KEYS.bestZone, S.bestZone);
   lsSetDiff(KEYS.sound, S.sound ? '1' : '0'); lsSetDiff(KEYS.kills, S.kills || 0);
   lsSetDiff(KEYS.powerSave, S.powerSave ? '1' : '0');
+  lsSetDiff(KEYS.autoSell, normalizeAutoSellMode(S.autoSell));
   if (S.dolls) { try { lsSetDiff(KEYS.dolls, JSON.stringify(S.dolls)); } catch (e) { } }
   if (typeof saveAutoState === 'function') { try { saveAutoState(false); } catch (e) { } }
 }
@@ -260,6 +262,8 @@ function loadAll() {
   const snd = lsGet(KEYS.sound); S.sound = snd == null ? true : snd === '1';
   // 절전(저발열) 모드: 저장값이 없으면 기본 켜짐(모바일 친화 기본값)
   const psv = lsGet(KEYS.powerSave); S.powerSave = psv == null ? true : psv === '1';
+  // 자동 팔기 설정: 저장값이 없으면 꺼짐(기존 유저의 신화 장비를 실수로 팔지 않도록 기본값 꺼짐)
+  S.autoSell = normalizeAutoSellMode(lsGet(KEYS.autoSell));
   S.kills = Math.max(0, Math.round(numOr(lsGet(KEYS.kills), 0)));
   // 마법인형 저장값 (없던 저장도 안전하게 기본값으로 초기화)
   const dl = jsonOr(lsGet(KEYS.dolls), null);
@@ -382,6 +386,103 @@ function clampVitals() {
 function sellPrice(item) {
   const b = ITEM_BASE[item.base];
   return Math.round((RARITY[b.rar].sell + (item.enh || 0) * 20 + randOptSellBonus(item)) * (1 + (S.stats.CHA - 10) * 0.01));
+}
+/* ---------- 자동 팔기 (기준 등급 이하 장비를 획득 즉시·가방 정리 시 골드로 전환) ---------- */
+/* 모드: off(기본) / normal / advanced / rare / epic / legendary / mythic_down(신화 이하)
+   안전 규칙: 장착 중인 8슬롯 장비와 강화(+1 이상) 장비는 어떤 모드에서도 자동 판매하지 않는다.
+   소비 아이템(물약·주문서)과 마법인형은 가방 장비 목록(S.inventory)에 없어 판매 대상이 될 수 없다. */
+const AUTO_SELL_MODES = {
+  off: { label: '꺼짐', rars: [] },
+  normal: { label: '일반 이하', rars: ['normal'] },
+  advanced: { label: '고급 이하', rars: ['normal', 'advanced'] },
+  rare: { label: '희귀 이하', rars: ['normal', 'advanced', 'rare'] },
+  epic: { label: '영웅 이하', rars: ['normal', 'advanced', 'rare', 'epic'] },
+  legendary: { label: '전설 이하', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary'] },
+  mythic_down: { label: '신화 이하', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'] }
+};
+const AUTO_SELL_ORDER = ['off', 'normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic_down'];
+function normalizeAutoSellMode(v) {
+  return (typeof v === 'string' && AUTO_SELL_MODES[v]) ? v : 'off';
+}
+function autoSellMode() { return normalizeAutoSellMode(S && S.autoSell); }
+function autoSellEnabled() { return autoSellMode() !== 'off'; }
+function autoSellModeLabel(mode) { const m = AUTO_SELL_MODES[normalizeAutoSellMode(mode)]; return m ? m.label : '꺼짐'; }
+function autoSellCoversRarity(rar, mode) {
+  const m = AUTO_SELL_MODES[normalizeAutoSellMode(mode || autoSellMode())];
+  return !!(m && m.rars.indexOf(rar) >= 0);
+}
+function autoSellProtectedItem(item) {
+  if (!item) return true;
+  const b = ITEM_BASE[item.base];
+  if (!b) return true;
+  if (equippedSlotOf(item)) return true;         // 장착 중인 장비 절대 보호
+  if ((item.enh || 0) > 0) return true;           // 강화(+1 이상) 장비 보호
+  return false;
+}
+function autoSellEligible(item, mode) {
+  if (!item || !ITEM_BASE[item.base]) return false;
+  const m = AUTO_SELL_MODES[normalizeAutoSellMode(mode || autoSellMode())];
+  if (!m || !m.rars.length) return false;
+  if (m.rars.indexOf(ITEM_BASE[item.base].rar) < 0) return false;
+  return !autoSellProtectedItem(item);
+}
+function autoSellCandidates(mode) {
+  const out = [];
+  if (!S.inventory || !Array.isArray(S.inventory)) return out;
+  for (const it of S.inventory) if (autoSellEligible(it, mode)) out.push(it);
+  return out;
+}
+/* 획득 즉시 자동 판매: 자동 팔기 대상이면 골드로 바꾸고 { sold:true, price } 반환, 아니면 null */
+function autoSellIncomingEquip(item, sourceLabel) {
+  if (!autoSellEligible(item)) return null;
+  const b = ITEM_BASE[item.base], rar = RARITY[b.rar] || RARITY.normal;
+  const price = sellPrice(item);
+  S.gold += price;
+  const tag = sourceLabel ? ` (${sourceLabel})` : '';
+  addLog(`[자동 판매] [${rar.name}] ${itemName(item)} → +${price}G${tag}`, rar.color);
+  addFloat(P.fx, P.fy, 2.2, `[자동 판매] +${price}G`, '#ffd166', 15, true);
+  FX.push({ type: 'ring', fx: P.fx, fy: P.fy, r: 1.6, t: 0, dur: 0.45, color: rar.color, lw: 3 });
+  sfx('coin');
+  return { sold: true, price };
+}
+/* 가방에 이미 쌓인 미장착 장비를 현재 자동 팔기 기준으로 정리 (장착·강화 장비 보호) */
+function autoSellSweep(reason) {
+  const mode = autoSellMode();
+  if (mode === 'off' || !S.inventory || !S.inventory.length) return { count: 0, gold: 0, byRar: {} };
+  const list = autoSellCandidates(mode);
+  if (!list.length) return { count: 0, gold: 0, byRar: {} };
+  const uids = new Set(list.map(it => it.uid));
+  let count = 0, total = 0; const byRar = {};
+  for (let i = S.inventory.length - 1; i >= 0; i--) {
+    const it = S.inventory[i];
+    if (!uids.has(it.uid) || autoSellProtectedItem(it)) continue;
+    const price = sellPrice(it);
+    total += price; count++;
+    const rar = ITEM_BASE[it.base].rar; byRar[rar] = (byRar[rar] || 0) + 1;
+    S.inventory.splice(i, 1);
+  }
+  if (!count) return { count: 0, gold: 0, byRar };
+  S.gold += total;
+  addLog(`자동 팔기(${autoSellModeLabel(mode)}) — 가방 장비 ${count}개 판매 (+${total}G)`, '#ffd166');
+  sfx('coin'); vib([12, 30, 20]);
+  saveAll();
+  return { count, gold: total, byRar };
+}
+function setAutoSell(mode, opts) {
+  opts = opts || {};
+  mode = normalizeAutoSellMode(mode);
+  const prev = autoSellMode();
+  S.autoSell = mode;
+  lsSet(KEYS.autoSell, mode);
+  let sweep = null;
+  if (mode !== 'off' && !opts.noSweep) sweep = autoSellSweep('set');
+  if (!opts.quiet) {
+    if (mode === 'off') addLog('자동 팔기 꺼짐', '#d8ccb0');
+    else addLog(`자동 팔기 켜짐 — ${autoSellModeLabel(mode)} 장비를 획득 즉시 골드로 판매합니다.${sweep && sweep.count ? ` (가방 ${sweep.count}개 +${sweep.gold}G)` : ''}`, '#ffd166');
+  }
+  saveAll();
+  if (typeof updateAutoSellButton === 'function') updateAutoSellButton(true);
+  return { mode, prev, sweep };
 }
 /* ---------- 레벨 300 확장: 상위 사냥터·보스 투기장 몬스터 스케일 ---------- */
 function scaledMonsterLv(baseLv, zoneId) {
@@ -1308,11 +1409,15 @@ function offlineSimulate(kills, prof, acc) {
     lowCount += n; lowGold += n * priceOf(rar);
   }
   // 5) 상위 등급(신화 → 전설 → 영웅 순) 최대 OFFLINE_KEEP_MAX개만 실제 아이템으로 가방에 보관, 나머지는 판매
+  //    자동 팔기 설정 등급 이하는 보관하지 않고 전부 판매한다.
   let keepLeft = OFFLINE_KEEP_MAX;
   let highCount = 0, highGold = 0;
+  const asMode = autoSellMode();
+  let autoTierCount = 0, autoTierGold = 0;
   for (const rar of ['mythic', 'legendary', 'epic']) {
     const n = counts[rar]; if (!n) continue;
     acc.equipCounts[rar] = (acc.equipCounts[rar] || 0) + n; acc.totalEquip += n;
+    if (asMode !== 'off' && autoSellCoversRarity(rar, asMode)) { autoTierCount += n; autoTierGold += n * priceOf(rar); continue; }
     const keep = Math.min(n, keepLeft);
     if (keep > 0) {
       keepLeft -= keep;
@@ -1330,8 +1435,9 @@ function offlineSimulate(kills, prof, acc) {
   }
   acc.autoSellLowCount = lowCount; acc.autoSellLowGold = lowGold;
   acc.autoSellHighCount = highCount; acc.autoSellHighGold = highGold;
-  acc.autoSellCount = lowCount + highCount;
-  acc.autoSellGold = Math.round((lowGold + highGold) * (1 + (ST.goldBonusPct || 0)));
+  acc.autoSellTierCount = autoTierCount; acc.autoSellTierGold = autoTierGold; acc.autoSellTierMode = asMode;
+  acc.autoSellCount = lowCount + highCount + autoTierCount;
+  acc.autoSellGold = Math.round((lowGold + highGold + autoTierGold) * (1 + (ST.goldBonusPct || 0)));
   acc.gold = acc.monsterGold + acc.autoSellGold;
 }
 function offlineSettle(pend) {
@@ -1354,6 +1460,7 @@ function offlineSettle(pend) {
     zoneId: zid, zoneName: prof.name, elapsedSec: Math.round(elapsed), rawElapsedSec: Math.round(rawElapsed), capped,
     kills, exp: 0, gold: 0, monsterGold: 0, autoSellGold: 0, autoSellCount: 0,
     autoSellLowCount: 0, autoSellLowGold: 0, autoSellHighCount: 0, autoSellHighGold: 0,
+    autoSellTierCount: 0, autoSellTierGold: 0, autoSellTierMode: 'off',
     keptEquip: 0, keptCounts: { epic: 0, legendary: 0, mythic: 0 }, keepMax: OFFLINE_KEEP_MAX, lvFrom, lvTo: lvFrom, statPoints: 0,
     potions: { red: 0, orange: 0, blue: 0, haste: 0, meat: 0, move_haste: 0, atk_haste: 0 },
     scrolls: { weapon: 0, armor: 0, teleport: 0, return: 0, transform: 0 },
@@ -1711,7 +1818,10 @@ function tryPickup(l) {
   if (l.kind === 'equip') {
     const b = ITEM_BASE[l.item.base];
     const rar = RARITY[b.rar] || RARITY.normal;
-    S.inventory.push(l.item); l.alive = false;
+    l.alive = false;
+    // 자동 팔기 ON: 기준 등급 이하 장비는 가방에 넣지 않고 즉시 골드로 전환한다.
+    if (autoSellIncomingEquip(l.item, '전리품')) { saveAllSoon(); return true; }
+    S.inventory.push(l.item);
     if (b.rar === 'epic' || b.rar === 'legendary' || b.rar === 'mythic') {
       addLog(`[${rar.name}] ${itemName(l.item)}${josa(itemName(l.item), '을', '를')} 획득했습니다!`, rar.color);
       addFloat(P.fx, P.fy, 2.4, `[${rar.name}] ${itemName(l.item)}`, rar.color, b.rar === 'mythic' ? 20 : b.rar === 'legendary' ? 18 : 16, true);
@@ -1932,7 +2042,7 @@ function doEnhance(item, opts) {
 /* ---------- 대량 판매 (미장착 장비 일괄) ---------- */
 /* 장착 중인 8개 슬롯 장비는 어떤 모드에서도 판매 대상에서 제외된다. 신화(mythic) 장비는 all 모드에서만 포함된다.
    normal / normal_advanced 모드: 강화(+1 이상) 장비를 보호한다.
-   rare_down / epic_down / legendary_down(희귀·영웅·전설 이하) 모드: 미장착 장비 중 해당 등급 이하를 강화 여부와 관계없이 포함한다(확인 모달에서 강화 개수·보호 등급 안내).
+   rare_down / epic_down / legendary_down / mythic_down(희귀·영웅·전설·신화 이하) 모드: 미장착 장비 중 해당 등급 이하를 강화 여부와 관계없이 포함한다(확인 모달에서 강화 개수·보호 등급 안내).
    all 모드: 희귀·강화 포함 미장착 전체(확인 모달에서 안내) */
 const BULK_SELL_MODES = {
   normal: { label: '일반(+0) 팔기', rars: ['normal'], keepEnhanced: true },
@@ -1940,9 +2050,10 @@ const BULK_SELL_MODES = {
   rare_down: { label: '희귀 이하 팔기', rars: ['normal', 'advanced', 'rare'], keepEnhanced: false },
   epic_down: { label: '영웅 이하 팔기', rars: ['normal', 'advanced', 'rare', 'epic'], keepEnhanced: false },
   legendary_down: { label: '전설 이하 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary'], keepEnhanced: false },
+  mythic_down: { label: '신화 이하 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'], keepEnhanced: false },
   all: { label: '미장착 전체 팔기', rars: ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'], keepEnhanced: false }
 };
-const BULK_SELL_ORDER = ['normal', 'normal_advanced', 'rare_down', 'epic_down', 'legendary_down', 'all'];
+const BULK_SELL_ORDER = ['normal', 'normal_advanced', 'rare_down', 'epic_down', 'legendary_down', 'mythic_down', 'all'];
 const BULK_SELL_RAR_KEYS = ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'];
 function bulkSellCandidates(mode) {
   const m = BULK_SELL_MODES[mode];

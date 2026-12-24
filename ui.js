@@ -36,7 +36,7 @@ function closeModal() {
   ON.socialOpen = false;
   smithState.animItem = null; smithState.result = null; smithState.confirm = false;
   smithState.bulkSel = null; smithState.bulkResult = null; smithState.batchConfirm = false;
-  bagSel = null; bagDiscard = null; bagScrollToDetail = false; bulkSellConfirm = null;
+  bagSel = null; bagDiscard = null; bagScrollToDetail = false; bulkSellConfirm = null; autoSellConfirm = null;
   if (typeof sfx === 'function') sfx('ui');
 }
 function modalIsOpen() {
@@ -238,6 +238,7 @@ function uiOnPlayStart() {
   }
   updateSoundBtn();
   if (typeof updatePowerBtn === 'function') updatePowerBtn();
+  if (typeof updateAutoSellButton === 'function') updateAutoSellButton(true);
   uiRenderLog();
   if (typeof applyNickToHud === 'function') applyNickToHud();
   uiUpdateAutoButton(true);
@@ -493,6 +494,7 @@ let bagSel = null;       // {item, equipped}
 let bagDiscard = null;   // uid 확인 대기
 let bagScrollToDetail = false; // 항목 선택 직후 상세/장착 버튼이 보이도록 스크롤
 let bulkSellConfirm = null;     // 일괄 판매 확인 대기 모드
+let autoSellConfirm = null;     // 자동 팔기 켜기 2차 확인 대기 모드
 let bagTab = 'equip';
 /* 가방 UI는 한 번에 BAG_PAGE개만 그리고 '더 보기'로 이어서 그린다 (수천 개가 쌓여도 멈추지 않도록) */
 const BAG_PAGE = 60;
@@ -500,10 +502,91 @@ let bagShow = BAG_PAGE;
 let bagFilter = 'all';
 let shopShow = BAG_PAGE;
 function openBag() {
-  bagSel = null; bagDiscard = null; bagTab = 'equip'; bagScrollToDetail = false; bulkSellConfirm = null;
+  bagSel = null; bagDiscard = null; bagTab = 'equip'; bagScrollToDetail = false; bulkSellConfirm = null; autoSellConfirm = null;
   bagShow = BAG_PAGE; bagFilter = 'all';
   audioInit(); sfx('ui');
+  // 자동 팔기 ON이면 가방을 열 때 이미 쌓여 있는 기준 등급 이하 미장착 장비를 정리한다.
+  try { if (typeof autoSellEnabled === 'function' && autoSellEnabled()) autoSellSweep('bag'); } catch (e) { }
   showModal('가방', buildBagBody);
+}
+/* ---------- 자동 팔기 설정 UI ---------- */
+let lastAutoSellUi = '';
+function updateAutoSellButton(force) {
+  const mode = (typeof autoSellMode === 'function') ? autoSellMode() : 'off';
+  const on = mode !== 'off';
+  const label = on ? ((typeof autoSellModeLabel === 'function') ? autoSellModeLabel(mode) : mode) : '꺼짐';
+  if (!force && lastAutoSellUi === mode) return;
+  lastAutoSellUi = mode;
+  const b = $('btnAutoSell');
+  if (b) {
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = on ? `자동 팔기 켜짐 (${label}) — 눌러서 설정` : '자동 팔기 꺼짐 — 눌러서 설정';
+  }
+  const t = $('autoSellBtnTxt'); if (t) t.textContent = on ? label : '꺼짐';
+}
+function buildAutoSellBlock() {
+  const cur = (typeof autoSellMode === 'function') ? autoSellMode() : 'off';
+  const curLabel = (typeof autoSellModeLabel === 'function') ? autoSellModeLabel(cur) : '꺼짐';
+  const box = el('div', 'auto-sell-box');
+  box.id = 'autoSellBox';
+  box.appendChild(el('b', 'auto-sell-head', cur === 'off' ? '자동 팔기: 꺼짐' : `자동 팔기: ${curLabel} 자동 판매 중`));
+  box.appendChild(el('div', 'auto-sell-desc', cur === 'off'
+    ? '켜면 사냥·보스·공동 레이드로 얻는 장비(선택한 등급 이하)를 가방에 넣지 않고 즉시 골드로 바꿉니다. 기본값은 꺼짐입니다.'
+    : `사냥·보스·공동 레이드로 얻는 ${curLabel} 장비와 가방에 쌓인 미장착 ${curLabel} 장비를 즉시 골드로 바꿉니다.`));
+  box.appendChild(el('div', 'auto-sell-safe', '안전 보호: 장착 중인 장비 · 강화(+1 이상) 장비 · 물약·주문서 · 마법인형은 절대 팔지 않습니다.'));
+  if (autoSellConfirm) {
+    const m = autoSellConfirm;
+    const mode = AUTO_SELL_MODES[m];
+    const cand = (typeof autoSellCandidates === 'function') ? autoSellCandidates(m) : [];
+    const total = cand.reduce((a, it) => a + sellPrice(it), 0);
+    const rc = {}; for (const r of BULK_SELL_RAR_KEYS) rc[r] = 0;
+    for (const it of cand) { const b = ITEM_BASE[it.base]; if (b && rc[b.rar] != null) rc[b.rar]++; }
+    const eqN = EQUIP_SLOTS.filter(sl => S[sl.key]).length;
+    const enhN = S.inventory.filter(it => (it.enh || 0) > 0).length;
+    const conf = el('div', 'auto-sell-confirm');
+    conf.appendChild(el('b', null, `「${mode.label} 자동 팔기」를 켤까요?`));
+    conf.appendChild(el('div', null, cand.length
+      ? `지금 가방에 있는 미장착 ${mode.label} 장비 ${fmtComma(cand.length)}개가 즉시 판매되어 +${fmtComma(total)}G가 됩니다. 앞으로 획득하는 ${mode.label} 장비도 자동으로 판매됩니다.`
+      : `지금 가방에 바로 팔릴 장비는 없습니다. 앞으로 획득하는 ${mode.label} 장비부터 자동으로 판매됩니다.`));
+    if (cand.length) conf.appendChild(el('div', null, `등급별: ${BULK_SELL_RAR_KEYS.map(r => `${RARITY[r].name} ${fmtComma(rc[r])}개`).join(' · ')}`));
+    if (m === 'mythic_down') conf.appendChild(el('div', null, '※ 신화 등급 장비도 모두 판매됩니다. 장착 중인 장비와 강화(+1 이상) 장비는 보호됩니다.'));
+    conf.appendChild(el('div', null, `보호: 장착 장비 ${eqN}슬롯 · 강화(+1 이상) 장비 ${fmtComma(enhN)}개 · 물약·주문서·마법인형은 판매 대상이 아닙니다.`));
+    const row = el('div', 'detail-actions');
+    const no = el('button', 'btn ghost', '취소'); no.type = 'button'; no.dataset.autoSellCancel = '1';
+    no.addEventListener('click', () => { autoSellConfirm = null; refreshModal(); sfx('ui'); });
+    const ok = el('button', 'btn danger', cand.length ? `켜고 즉시 판매 (+${fmtComma(total)}G)` : '자동 팔기 켜기');
+    ok.type = 'button'; ok.dataset.autoSellOk = m;
+    ok.addEventListener('click', () => { autoSellConfirm = null; audioInit(); setAutoSell(m); refreshModal(); try { sfx('coin'); } catch (e) { } });
+    row.appendChild(no); row.appendChild(ok);
+    conf.appendChild(row);
+    box.appendChild(conf);
+    return box;
+  }
+  const grid = el('div', 'auto-sell-grid');
+  for (const k of AUTO_SELL_ORDER) {
+    const mode = AUTO_SELL_MODES[k];
+    const b = el('button', 'btn small auto-sell-opt' + (cur === k ? ' on' : '') + (k === 'mythic_down' ? ' danger' : ''), mode.label);
+    b.type = 'button'; b.dataset.autoSellMode = k;
+    b.setAttribute('aria-pressed', cur === k ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      audioInit(); sfx('ui');
+      if (k === 'off') { autoSellConfirm = null; setAutoSell('off'); refreshModal(); return; }
+      autoSellConfirm = k; refreshModal();
+    });
+    grid.appendChild(b);
+  }
+  box.appendChild(grid);
+  return box;
+}
+function openAutoSellModal() {
+  audioInit(); sfx('ui');
+  autoSellConfirm = null;
+  showModal('자동 팔기 설정', (body) => {
+    body.appendChild(buildAutoSellBlock());
+    body.appendChild(el('div', 'help-text', '자동 팔기 설정은 저장되어 앱을 다시 열어도 유지됩니다. 기존 플레이어의 기본값은 꺼짐입니다.'));
+    body.appendChild(el('div', 'help-text', '장착 중인 장비 8슬롯과 강화(+1 이상) 장비는 어떤 설정에서도 팔리지 않습니다. 물약·주문서·마법인형도 판매 대상이 아닙니다.'));
+  });
 }
 /* ---------- 대량 팔기 UI (가방·상점 공용) ---------- */
 function buildBulkSellBlock() {
@@ -539,6 +622,14 @@ function buildBulkSellBlock() {
       info.appendChild(w);
       info.appendChild(el('div', null, '신화 장비를 남기려면 「전설 이하 팔기」를 이용하세요.'));
       info.appendChild(el('div', null, '장착 중인 장비는 어떤 경우에도 판매되지 않습니다.'));
+    } else if (bulkSellConfirm === 'mythic_down') {
+      const w = el('div');
+      if (rc.mythic || enhN) {
+        w.appendChild(document.createTextNode(`포함: 신화 ${rc.mythic}개 · 강화(+1 이상) ${enhN}개. `));
+        w.appendChild(el('b', null, '신화 등급과 강화 장비까지 미장착 전체를 팝니다.'));
+      } else w.textContent = '신화 등급 장비와 강화 장비는 포함되지 않았습니다.';
+      info.appendChild(w);
+      info.appendChild(el('div', null, '장착 중인 장비 8슬롯만 보호됩니다. 신화라도 미장착 장비는 모두 판매됩니다.'));
     } else {
       const w = el('div');
       if (mode.keepEnhanced) {
@@ -569,10 +660,10 @@ function buildBulkSellBlock() {
   const info = el('div', 'bulk-info');
   const enhProtected = S.inventory.filter(it => (it.enh || 0) > 0).length;
   const invRarN = (r) => S.inventory.filter(it => ITEM_BASE[it.base].rar === r).length;
-  const shortLabel = { normal: '일반(+0)', normal_advanced: '일반+고급(+0)', rare_down: '희귀 이하', epic_down: '영웅 이하', legendary_down: '전설 이하', all: '미장착 전체' };
+  const shortLabel = { normal: '일반(+0)', normal_advanced: '일반+고급(+0)', rare_down: '희귀 이하', epic_down: '영웅 이하', legendary_down: '전설 이하', mythic_down: '신화 이하', all: '미장착 전체' };
   info.appendChild(el('b', null, '미장착 장비 일괄 판매'));
   info.appendChild(el('div', null, BULK_SELL_ORDER.map(k => `${shortLabel[k]} ${sets[k].length}개 ${fmt(sumOf(sets[k]))}G`).join(' · ')));
-  info.appendChild(el('div', null, `장착 중인 장비 8슬롯은 제외됩니다. 일반(+0)/일반+고급(+0)은 강화(+1 이상)·희귀 이상 장비를 보호하고, 희귀·영웅·전설 이하 팔기는 강화 장비까지 포함하되 그보다 높은 등급(전설 이하 팔기는 신화)을 보호합니다.${enhProtected ? ` (강화된 장비 ${enhProtected}개)` : ''}`));
+  info.appendChild(el('div', null, `장착 중인 장비 8슬롯은 제외됩니다. 일반(+0)/일반+고급(+0)은 강화(+1 이상)·희귀 이상 장비를 보호하고, 희귀·영웅·전설·신화 이하 팔기는 강화 장비까지 포함하되 그보다 높은 등급(전설 이하 팔기는 신화, 신화 이하 팔기는 보호 등급 없음)을 보호합니다.${enhProtected ? ` (강화된 장비 ${enhProtected}개)` : ''}`));
   info.appendChild(el('div', null, `가방 내 고등급 장비 — 희귀 ${invRarN('rare')} · 영웅 ${invRarN('epic')} · 전설 ${invRarN('legendary')} · 신화 ${invRarN('mythic')}`));
   box.appendChild(info);
   const acts = el('div', 'bulk-actions bulk-sell-grid');
@@ -588,6 +679,7 @@ function buildBulkSellBlock() {
   acts.appendChild(mk('rare_down', '희귀 이하 팔기', ''));
   acts.appendChild(mk('epic_down', '영웅 이하 팔기', ''));
   acts.appendChild(mk('legendary_down', '전설 이하 팔기', 'gold'));
+  acts.appendChild(mk('mythic_down', '신화 이하 팔기', 'danger'));
   acts.appendChild(mk('all', '미장착 전체 팔기', 'danger'));
   box.appendChild(acts);
   return box;
@@ -788,6 +880,10 @@ function buildBagBody(body) {
     if (detailBoxEl) requestAnimationFrame(() => { try { detailBoxEl.scrollIntoView({ block: 'nearest' }); } catch (e) { } });
   }
 
+  // 자동 팔기 설정
+  body.appendChild(el('div', 'sec-title', '자동 팔기'));
+  body.appendChild(buildAutoSellBlock());
+
   // 미장착 장비 일괄 판매
   if (S.inventory.length) {
     body.appendChild(el('div', 'sec-title', '장비 일괄 판매'));
@@ -889,7 +985,7 @@ function buildStatsBody(body) {
 
 /* ---------- 상점 ---------- */
 function openShop() {
-  bulkSellConfirm = null; shopShow = BAG_PAGE;
+  bulkSellConfirm = null; autoSellConfirm = null; shopShow = BAG_PAGE;
   audioInit(); sfx('ui');
   showModal('잡화상인 · 상점', buildShopBody);
 }
@@ -950,6 +1046,9 @@ function buildShopBody(body) {
     eqList.appendChild(row);
   }
   body.appendChild(eqList);
+
+  body.appendChild(el('div', 'sec-title', '자동 팔기'));
+  body.appendChild(buildAutoSellBlock());
 
   if (S.inventory.length) {
     body.appendChild(el('div', 'sec-title', `장비 팔기 (${S.inventory.length}개)`));
@@ -1652,6 +1751,8 @@ function resetToTitleForNewGame() {
   S.weapon = null; S.armor = null; S.shirt = null; S.gloves = null; S.cloak = null; S.ring1 = null; S.ring2 = null; S.amulet = null; S.inventory = [];
   S.stats = null; S.statPoints = 0; S.satiety = 100; S.alignment = 0;
   S.bossKills = 0; S.bestZone = 0; S.sound = true; S.kills = 0;
+  S.autoSell = 'off'; autoSellConfirm = null;
+  if (typeof updateAutoSellButton === 'function') updateAutoSellButton(true);
   if (typeof AUTO !== 'undefined') { AUTO.on = false; AUTO.target = null; AUTO.moving = false; AUTO.manualT = 0; AUTO.stuckT = 0; AUTO.slideT = 0; AUTO.waitLogged = false; }
   if (typeof uiUpdateAutoButton === 'function') uiUpdateAutoButton(true);
   P.cls = 'knight'; P.dead = false; P.hp = 1; P.mp = 1; P.fx = 15; P.fy = 15;
@@ -1764,6 +1865,12 @@ function buildOfflineSettleBody(body) {
     }
     if (r.autoSellHighCount > 0) {
       const l = el('div', 'offline-line offline-autosell', `보관 한도(최대 ${fmt(r.keepMax || 100)}개) 초과 장비 ${fmt(r.autoSellHighCount)}개 자동 판매 (+${fmt(r.autoSellHighGold)}G)`);
+      l.style.color = '#ffd166';
+      eqSec.appendChild(l);
+    }
+    if (r.autoSellTierCount > 0) {
+      const modeName = (r.autoSellTierMode && typeof autoSellModeLabel === 'function') ? autoSellModeLabel(r.autoSellTierMode) : '신화 이하';
+      const l = el('div', 'offline-line offline-autosell', `자동 팔기(${modeName}) 장비 ${fmt(r.autoSellTierCount)}개 판매 (+${fmt(r.autoSellTierGold)}G)`);
       l.style.color = '#ffd166';
       eqSec.appendChild(l);
     }
@@ -1897,6 +2004,7 @@ function uiBoot() {
   const dollBtn = $('btnDoll'); if (dollBtn) dollBtn.addEventListener('click', () => openDolls());
   const autoBtn = $('btnAuto');
   if (autoBtn) autoBtn.addEventListener('click', () => { audioInit(); toggleAuto(); });
+  const autoSellBtn = $('btnAutoSell'); if (autoSellBtn) autoSellBtn.addEventListener('click', () => openAutoSellModal());
   const cp = $('charPanel');
   if (cp) {
     const openRename = () => { if (typeof openRenameModal === 'function') openRenameModal(); };
@@ -1934,6 +2042,8 @@ function uiBoot() {
 
   const hasSave = loadAll();
   if (hasSave) {
+    // 자동 팔기 ON이면 앱을 열 때 이미 쌓여 있는 기준 등급 이하 미장착 장비를 정리한다.
+    try { if (typeof autoSellEnabled === 'function' && autoSellEnabled()) autoSellSweep('boot'); } catch (e) { }
     // 오프라인 자동 사냥 정산용 마지막 상태는 시작 직전에 읽어 둔다 (loadZone의 saveAll이 덮어쓰기 전)
     const offlinePend = (typeof offlineReadPending === 'function') ? offlineReadPending() : null;
     const willSettle = !!(offlinePend && offlinePend.autoOn && offlinePend.zoneId && offlinePend.zoneId !== 'town'

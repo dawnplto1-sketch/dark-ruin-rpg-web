@@ -16,7 +16,7 @@ const KEYS = {
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
   sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills',
   autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone',
-  dolls: 'dark_ruin_rpg_dolls', powerSave: 'dark_ruin_rpg_power_save'
+  dolls: 'dark_ruin_rpg_dolls', powerSave: 'dark_ruin_rpg_power_save', autoSell: 'dark_ruin_rpg_auto_sell'
 };
 
 /* ---------- 도트 스프라이트 (문자열 맵 → 팔레트) ---------- */

@@ -481,13 +481,18 @@ async function flushRaidHit() {
         if (typeof rollMythicEquip === 'function') {
           const mitem = rollMythicEquip();
           if (mitem) {
-            S.inventory.push(mitem);
-            const mb = ITEM_BASE[mitem.base] || {};
-            const mr = RARITY[mb.rar] || RARITY.mythic;
-            const mn = itemName(mitem);
-            addLog(`[신화] ${mn}${josa(mn, '을', '를')} 획득했습니다! (공동 레이드 격파 보상)`, mr.color);
-            if (typeof uiShowBanner === 'function') uiShowBanner(`[신화] ${mn} 획득!`, '공동 레이드 격파 보상', 2.4, mr.color);
-            if (typeof onlineSystem === 'function') { try { onlineSystem('rare_drop', { item: mb.name, rar: mb.rar }); } catch (e) { } }
+            // 자동 팔기 ON이면 공동 레이드 보상도 즉시 골드로 전환된다.
+            let autoSold = false;
+            if (typeof autoSellIncomingEquip === 'function') { try { autoSold = !!autoSellIncomingEquip(mitem, '공동 레이드 격파 보상'); } catch (e) { } }
+            if (!autoSold) {
+              S.inventory.push(mitem);
+              const mb = ITEM_BASE[mitem.base] || {};
+              const mr = RARITY[mb.rar] || RARITY.mythic;
+              const mn = itemName(mitem);
+              addLog(`[신화] ${mn}${josa(mn, '을', '를')} 획득했습니다! (공동 레이드 격파 보상)`, mr.color);
+              if (typeof uiShowBanner === 'function') uiShowBanner(`[신화] ${mn} 획득!`, '공동 레이드 격파 보상', 2.4, mr.color);
+              if (typeof onlineSystem === 'function') { try { onlineSystem('rare_drop', { item: mb.name, rar: mb.rar }); } catch (e) { } }
+            }
           }
         }
         saveAll(); sfx('coin');
