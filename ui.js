@@ -35,7 +35,7 @@ function closeModal() {
   modalState = { title: '', builder: null };
   ON.socialOpen = false;
   smithState.animItem = null; smithState.result = null; smithState.confirm = false;
-  smithState.bulkSel = null; smithState.bulkResult = null;
+  smithState.bulkSel = null; smithState.bulkResult = null; smithState.batchConfirm = false;
   bagSel = null; bagDiscard = null; bagScrollToDetail = false; bulkSellConfirm = null;
   if (typeof sfx === 'function') sfx('ui');
 }
@@ -362,8 +362,9 @@ function uiUpdateHud(force) {
   $('mpFill').style.width = clamp(P.mp / ST.maxMp * 100, 0, 100) + '%';
   $('mpTxt').textContent = mp + '/' + ST.maxMp;
   const need = expNeed(S.level);
-  $('xpFill').style.width = clamp(S.exp / need * 100, 0, 100) + '%';
-  $('xpTxt').textContent = (S.exp / need * 100).toFixed(1) + '%';
+  const atMax = S.level >= MAX_LEVEL;
+  $('xpFill').style.width = atMax ? '100%' : clamp(S.exp / need * 100, 0, 100) + '%';
+  $('xpTxt').textContent = atMax ? 'MAX' : (S.exp / need * 100).toFixed(1) + '%';
   $('acTxt').textContent = ST.ac;
   const sat = Math.round(S.satiety);
   $('satFill').style.width = clamp(sat, 0, 100) + '%';
@@ -550,7 +551,7 @@ function buildBulkSellBlock() {
   box.appendChild(acts);
   return box;
 }
-function itemStatsLine(item) {
+function itemBaseStatsLine(item) {
   const b = ITEM_BASE[item.base];
   const enh = item.enh || 0;
   if (b.kind === 'weapon') {
@@ -571,6 +572,13 @@ function itemStatsLine(item) {
   if (b.crit) parts.push(`치명타 +${Math.round(b.crit * 100)}%`);
   if (b.mr) parts.push(`마법 저항 +${b.mr}%`);
   return parts.join(' · ');
+}
+function itemOptsSummary(item) {
+  const lines = randOptLines(item);
+  return lines.length ? ` ◆ ${lines.join(' · ')}` : '';
+}
+function itemStatsLine(item) {
+  return itemBaseStatsLine(item) + itemOptsSummary(item);
 }
 function buildBagBody(body) {
   // 상단 요약
@@ -669,7 +677,8 @@ function buildBagBody(body) {
     const nm = el('span', 'detail-name ' + rarityClass(b.rar), itemName(it)); nm.style.color = rar.color; box.appendChild(nm);
     box.appendChild(el('span', 'detail-rar', `${rar.name} · ${KIND_NAMES[b.kind] || '방어구'}${b.kind === 'weapon' && it.cls && it.cls !== S.cls ? ' (다른 직업 전용)' : ''}`));
     const stats = el('div', 'detail-stats');
-    stats.appendChild(el('div', null, itemStatsLine(it)));
+    stats.appendChild(el('div', null, itemBaseStatsLine(it)));
+    for (const ln of randOptLines(it)) stats.appendChild(el('div', 'opt-line', '◆ ' + ln));
     if (b.kind === 'weapon') {
       const cur = S.weapon;
       if (cur && cur.uid !== it.uid) {
@@ -881,6 +890,7 @@ function buildShopBody(body) {
 
   // 장비 구매 (티셔츠·장갑·망토·반지·목걸이: 기본·중급)
   body.appendChild(el('div', 'sec-title', '장비 구매'));
+  body.appendChild(el('div', 'help-text', '무기·방어구·티·장갑·망토를 구매하면 등급에 따라 랜덤옵션(1~4개)이 붙습니다. 반지·목걸이에는 랜덤옵션이 붙지 않습니다.'));
   const eqList = el('div', 'shop-list');
   for (const se of SHOP_EQUIP) {
     const b = ITEM_BASE[se.base];
@@ -928,10 +938,12 @@ function buildShopBody(body) {
 
 /* ---------- 대장장이 ---------- */
 let smithScrollToPanel = false;
-const smithState = { selUid: null, confirm: false, animItem: null, result: null, bulkSel: null, bulkResult: null };
+const smithState = { selUid: null, confirm: false, animItem: null, result: null, bulkSel: null, bulkResult: null, batchFilter: null, batchConfirm: false };
 function openSmith() {
   smithState.selUid = null; smithState.confirm = false; smithState.animItem = null; smithState.result = null;
   smithState.bulkSel = null; smithState.bulkResult = null; smithScrollToPanel = false;
+  smithState.batchFilter = (typeof bulkEnhDefaultFilter === 'function') ? bulkEnhDefaultFilter() : null;
+  smithState.batchConfirm = false;
   audioInit(); sfx('ui');
   showModal('대장장이 · 강화', buildSmithBody);
 }
@@ -971,6 +983,86 @@ function buildBulkSafeBox() {
   box.appendChild(acts);
   return box;
 }
+/* 가방(미장착) 장비까지 포함하는 필터 일괄 강화 UI — 기존 "장착 장비 안전 강화 일괄"은 그대로 둔다 */
+function buildBulkEnhanceBox() {
+  if (!smithState.batchFilter) smithState.batchFilter = bulkEnhDefaultFilter();
+  const f = smithState.batchFilter;
+  const plan = bulkEnhancePlan(f);
+  const box = el('div', 'bulk-box bulk-batch');
+  box.id = 'bulkBatchBox';
+  const info = el('div', 'bulk-info');
+  info.appendChild(el('b', null, '가방 장비 포함 일괄 강화'));
+  info.appendChild(el('div', null, '가방에 있는 장착 안 한 장비도 대장장이에게 한 번에 맡길 수 있습니다. 강화 성공·실패·파괴 규칙은 기존과 같고(안전선: 무기 +6·방어구·장신구 +4까지 100% 성공, 그 위는 실패 시 증발), 주문서 1장만 소모되며 골드는 들지 않습니다.'));
+  box.appendChild(info);
+  const chipRow = (title, defs, key) => {
+    const row = el('div', 'bulk-filter-row');
+    row.appendChild(el('span', 'bulk-filter-lbl', title));
+    const chips = el('div', 'bulk-chips');
+    for (const [val, label] of defs) {
+      const on = String(f[key]) === String(val);
+      const b = el('button', 'btn small' + (on ? ' gold on' : ''), label);
+      b.type = 'button'; b.dataset.batchFilter = key; b.dataset.batchVal = String(val);
+      b.disabled = smithState.batchConfirm;
+      b.addEventListener('click', () => { f[key] = (key === 'target' && val !== 'safe') ? parseInt(val, 10) : val; smithState.batchConfirm = false; refreshModal(); sfx('ui'); });
+      chips.appendChild(b);
+    }
+    row.appendChild(chips);
+    return row;
+  };
+  box.appendChild(chipRow('대상', BULK_ENH_SCOPES, 'scope'));
+  box.appendChild(chipRow('등급', BULK_ENH_RARS, 'rar'));
+  box.appendChild(chipRow('부위', BULK_ENH_KINDS, 'kind'));
+  box.appendChild(chipRow('목표', [['safe', '안전선까지'], [5, '+5'], [6, '+6'], [7, '+7'], [8, '+8'], [9, '+9']], 'target'));
+  const pv = el('div', 'bulk-info');
+  if (plan.items === 0) pv.appendChild(el('div', null, '조건에 맞는 강화 대상 장비가 없거나 이미 목표 수치입니다.'));
+  else {
+    pv.appendChild(el('div', null, `대상 ${fmtComma(plan.items)}개 — 목표까지 필요: 무기 주문서 ${fmtComma(plan.needW)}장 · 방어구 주문서 ${fmtComma(plan.needA)}장 / 보유: ${fmtComma(plan.haveW)}장 · ${fmtComma(plan.haveA)}장`));
+    pv.appendChild(el('div', null, `보유 주문서로 ${fmtComma(plan.doableItems)}개(시도 ${fmtComma(plan.doableSteps)}회)까지 진행할 수 있습니다.${plan.doableItems < plan.items ? ' 주문서가 부족하면 취급 가능한 장비부터 강화하고 나머지는 그대로 둡니다.' : ''}`));
+    if (plan.risky) {
+      const w = el('div', 'enh-note rate-danger');
+      w.textContent = `위험 구간 포함: 위험 강화 ${fmtComma(plan.riskySteps)}회(대상 ${fmtComma(plan.riskyItems)}개)는 실패 확률이 있으며 실패한 장비는 증발합니다.`;
+      pv.appendChild(w);
+    } else pv.appendChild(el('div', null, '선택한 목표는 모두 안전 구간(100% 성공)입니다. 실패·증발 없이 확정으로 강화됩니다.'));
+    pv.appendChild(el('div', 'muted', '주문서가 부족하면 장착 장비 → 높은 등급 장비 순으로 처리합니다. 다른 직업 전용 무기는 제외되며, 반지·목걸이도 방어구 주문서로 강화됩니다.'));
+  }
+  box.appendChild(pv);
+  if (!smithState.batchConfirm) {
+    const acts = el('div', 'bulk-actions');
+    const go = el('button', 'btn ' + (plan.risky ? 'danger' : 'gold'), plan.risky ? '위험 구간 포함 일괄 강화' : '가방 포함 안전 일괄 강화');
+    go.id = 'btnBulkBatch'; go.type = 'button';
+    go.disabled = !plan.canDo;
+    go.addEventListener('click', () => { smithState.batchConfirm = true; refreshModal(); sfx('ui'); });
+    acts.appendChild(go);
+    box.appendChild(acts);
+  } else {
+    const cf = el('div', 'enh-confirm');
+    const p = el('p');
+    if (plan.risky) {
+      p.appendChild(document.createTextNode(`대상 ${fmtComma(plan.items)}개(최대 ${fmtComma(plan.doableSteps)}회 시도 예정)를 일괄 강화합니다. `));
+      p.appendChild(el('b', null, '위험 구간에서 실패하면 해당 장비가 증발하며, 남은 장비는 계속 진행합니다.'));
+    } else {
+      p.textContent = `대상 ${fmtComma(plan.doableItems)}개를 안전선까지 일괄 강화합니다. 안전 구간이라 실패·증발 없이 반드시 성공합니다.`;
+    }
+    cf.appendChild(p);
+    const cfInfo = el('div', 'bulk-info');
+    cfInfo.textContent = `소모 예정: 무기 주문서 최대 ${fmtComma(Math.min(plan.needW, plan.haveW))}장 · 방어구 주문서 최대 ${fmtComma(Math.min(plan.needA, plan.haveA))}장 (골드 소모 없음)`;
+    cf.appendChild(cfInfo);
+    const row = el('div', 'row');
+    const no = el('button', 'btn ghost', '취소'); no.type = 'button';
+    no.addEventListener('click', () => { smithState.batchConfirm = false; refreshModal(); });
+    const ok = el('button', 'btn ' + (plan.risky ? 'danger' : 'gold'), plan.risky ? '증발 감수하고 일괄 강화 시작' : '일괄 강화 시작');
+    ok.id = 'btnBulkBatchGo'; ok.type = 'button';
+    ok.addEventListener('click', () => {
+      const res = bulkEnhanceApply(smithState.batchFilter);
+      smithState.batchConfirm = false; smithState.bulkResult = res;
+      refreshModal();
+    });
+    row.appendChild(no); row.appendChild(ok);
+    cf.appendChild(row);
+    box.appendChild(cf);
+  }
+  return box;
+}
 function findEquipByUid(uid) {
   for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid === uid) return S[sl.key];
   return S.inventory.find(it => it.uid === uid) || null;
@@ -989,6 +1081,7 @@ function buildSmithBody(body) {
 
   body.appendChild(el('div', 'sec-title', '빠른 일괄 강화'));
   body.appendChild(buildBulkSafeBox());
+  body.appendChild(buildBulkEnhanceBox());
 
   body.appendChild(el('div', 'sec-title', '강화할 장비 선택'));
   const items = [];
@@ -1116,6 +1209,37 @@ function buildSmithBody(body) {
 function buildBulkEnhanceResult(body) {
   const r = smithState.bulkResult;
   if (!r) { buildSmithBody(body); return; }
+  if (r.type === 'batch') {
+    body.appendChild(el('div', 'sec-title', '일괄 강화 결과'));
+    const box = el('div', 'bulk-result');
+    if (r.steps > 0) {
+      const head = el('div', 'bulk-info');
+      head.appendChild(el('b', null, `일괄 강화 ${fmtComma(r.steps)}회 시도 · ${fmtComma(r.completed)}개 완성${r.partial ? ` · ${fmtComma(r.partial)}개 주문서 부족으로 중단` : ''}${r.destroyed.length ? ` · 증발 ${fmtComma(r.destroyed.length)}개` : ''}`));
+      box.appendChild(head);
+      const rarTxt = RARITY_ORDER.slice().reverse().filter(k => r.byRar[k]).map(k => `${RARITY[k].name} ${fmtComma(r.byRar[k])}개`).join(' · ');
+      if (rarTxt) box.appendChild(el('div', 'bulk-info', `완성 등급: ${rarTxt}`));
+      const kindTxt = BULK_ENH_KINDS.filter(([k]) => k !== 'all' && r.byKind[k]).map(([k, l]) => `${l} ${fmtComma(r.byKind[k])}개`).join(' · ');
+      if (kindTxt) box.appendChild(el('div', 'bulk-info', `완성 부위: ${kindTxt}`));
+      box.appendChild(el('div', 'bulk-info', `사용 주문서: 무기 ${fmtComma(r.usedW)}장 · 방어구 ${fmtComma(r.usedA)}장 → 남은 주문서: 무기 ${fmtComma(S.scrolls.weapon || 0)}장 · 방어구 ${fmtComma(S.scrolls.armor || 0)}장`));
+      box.appendChild(el('div', 'bulk-info', `공격력 ${r.before.atk} → ${r.after.atk} · AC ${r.before.ac} → ${r.after.ac} · 최대 HP ${r.before.maxHp} → ${r.after.maxHp} · 최대 MP ${r.before.maxMp} → ${r.after.maxMp}`));
+      if (r.destroyed.length) {
+        const w = el('div', 'enh-note rate-danger');
+        const names = r.destroyed.slice(0, 6).map(d => `${d.name} (+${d.target} 시도)`).join(', ');
+        w.textContent = `증발 ${r.destroyed.length}개: ${names}${r.destroyed.length > 6 ? ` 외 ${r.destroyed.length - 6}개` : ''}`;
+        box.appendChild(w);
+      }
+      if (r.short) box.appendChild(el('div', 'enh-note rate-danger', '주문서가 부족해 남은 장비는 그대로 두고 멈췄습니다.'));
+    } else {
+      box.appendChild(el('div', 'bulk-info', '강화할 장비가 없거나 보유 주문서가 부족합니다.'));
+    }
+    body.appendChild(box);
+    const row = el('div', 'enh-done-row');
+    const ok = el('button', 'btn gold', '확인'); ok.id = 'btnBulkResultOk'; ok.type = 'button';
+    ok.addEventListener('click', () => { smithState.bulkResult = null; smithState.batchFilter = bulkEnhDefaultFilter(); smithState.batchConfirm = false; refreshModal(); });
+    row.appendChild(ok);
+    body.appendChild(row);
+    return;
+  }
   if (r.type === 'safe') {
     body.appendChild(el('div', 'sec-title', '장착 장비 안전 강화 일괄 결과'));
     const box = el('div', 'bulk-result');
@@ -1623,6 +1747,104 @@ function buildOfflineSettleBody(body) {
   body.appendChild(box);
 }
 
+/* ---------- 마법인형 (골드 소환 · 동행) ---------- */
+let dollLastDraw = null;
+function openDolls() {
+  audioInit(); sfx('ui');
+  showModal('마법인형', buildDollsBody);
+}
+function buildDollsBody(body) {
+  const ds = (typeof ensureDollState === 'function') ? ensureDollState() : (S.dolls || { owned: {}, active: null });
+  const top = el('div', 'shop-gold');
+  top.appendChild(el('i', 'coin')); top.appendChild(el('span', null, `보유 골드 ${fmtComma(S.gold)}`));
+  body.appendChild(top);
+
+  const box = el('div', 'bulk-box');
+  box.appendChild(el('div', 'bulk-info', '마법인형 소환 (게임 골드 전용) — 현금·유료 결제 없음'));
+  box.appendChild(el('div', 'bulk-info', '인형은 한 마리만 소환(동행)할 수 있고, 동행 중인 인형의 옵션이 전투·경험치·골드 획득과 오프라인 자동 사냥 정산에 적용됩니다.'));
+  if (dollLastDraw && dollLastDraw.length) {
+    const resBox = el('div', 'doll-draw-result');
+    resBox.id = 'dollDrawResult';
+    for (const d of dollLastDraw) {
+      const row = el('div', 'doll-result-row');
+      const nm = el('b', 'doll-name ' + rarityClass(d.rar), d.name); nm.style.color = RARITY[d.rar].color; row.appendChild(nm);
+      row.appendChild(el('span', 'doll-rar', ` · ${RARITY[d.rar].name} · ${dollLine(d)}`));
+      resBox.appendChild(row);
+    }
+    box.appendChild(resBox);
+  }
+  const acts = el('div', 'bulk-actions');
+  const b1 = el('button', 'btn gold', `1회 소환 (${fmtComma(DOLL_COST)}G)`);
+  b1.id = 'btnDollDraw1'; b1.type = 'button'; b1.disabled = S.gold < DOLL_COST;
+  b1.addEventListener('click', () => {
+    const r = drawDolls(1);
+    if (r.ok) { dollLastDraw = r.results; refreshModal(); requestAnimationFrame(() => { try { const e2 = $('dollDrawResult'); if (e2) e2.scrollIntoView({ block: 'nearest' }); } catch (e) { } }); }
+  });
+  const b10 = el('button', 'btn gold', `10회 소환 (${fmtComma(DOLL_COST10)}G)`);
+  b10.id = 'btnDollDraw10'; b10.type = 'button'; b10.disabled = S.gold < DOLL_COST10;
+  b10.addEventListener('click', () => { const r = drawDolls(10); if (r.ok) { dollLastDraw = r.results; refreshModal(); } });
+  acts.appendChild(b1); acts.appendChild(b10);
+  box.appendChild(acts);
+  body.appendChild(box);
+
+  // 확률표
+  body.appendChild(el('div', 'sec-title', '등급별 확률표'));
+  const ptbl = el('table', 'enh-table doll-rates');
+  for (const r of RARITY_ORDER.slice().reverse()) {
+    const tr = el('tr');
+    const td1 = el('td'); const b = el('b', null, RARITY[r].name); b.style.color = RARITY[r].color; td1.appendChild(b); tr.appendChild(td1);
+    const pool = DOLLS.filter(d => d.rar === r);
+    const pct = Math.round(DOLL_RATES[r] * 10000) / 100;
+    const each = Math.round((DOLL_RATES[r] / pool.length) * 1000000) / 10000;
+    tr.appendChild(el('td', null, `${pct}% · ${pool.length}종 각 ${each}%`));
+    ptbl.appendChild(tr);
+  }
+  body.appendChild(ptbl);
+  body.appendChild(el('div', 'help-text', '1회 소환은 등급 확률에 따라 한 마리, 10회 소환은 독립적으로 10마리를 뽑습니다(10회 가격 할인 적용). 같은 인형은 중복 보유할 수 있으며, 일부 등급 안의 인형들은 같은 확률로 등장합니다.'));
+
+  // 동행 중
+  const act = activeDoll();
+  body.appendChild(el('div', 'sec-title', '동행 중인 인형'));
+  const abox = el('div', 'bulk-box');
+  if (act) {
+    const nm = el('b', 'doll-name ' + rarityClass(act.rar), act.name); nm.style.color = RARITY[act.rar].color;
+    abox.appendChild(nm);
+    abox.appendChild(el('div', 'opt-line', dollLine(act)));
+    const ub = el('button', 'btn small', '동행 해제'); ub.type = 'button';
+    ub.addEventListener('click', () => { unequipDoll(); refreshModal(); });
+    abox.appendChild(ub);
+  } else abox.appendChild(el('div', 'bulk-info', '아직 동행 중인 마법인형이 없습니다. 아래 보유 목록에서 「동행」을 눌러 소환하세요.'));
+  body.appendChild(abox);
+
+  // 보유 목록
+  body.appendChild(el('div', 'sec-title', '보유 인형'));
+  const ownedIds = RARITY_ORDER.slice().reverse().flatMap(r => DOLLS.filter(d => d.rar === r && ds.owned[d.id] > 0).map(d => d.id));
+  if (!ownedIds.length) body.appendChild(el('div', 'muted', '보유한 마법인형이 없습니다. 골드로 소환해 보세요.'));
+  const list = el('div', 'doll-list');
+  for (const id of ownedIds) {
+    const d = DOLL_MAP[id]; const cnt = ds.owned[id];
+    const row = el('div', 'doll-row');
+    const meta = el('div', 'doll-meta');
+    const nm = el('b', 'doll-name ' + rarityClass(d.rar), d.name); nm.style.color = RARITY[d.rar].color;
+    meta.appendChild(nm);
+    meta.appendChild(el('span', 'doll-rar', `${RARITY[d.rar].name} · 보유 ×${fmtComma(cnt)}`));
+    meta.appendChild(el('div', 'opt-line', dollLine(d)));
+    row.appendChild(meta);
+    const btns = el('div', 'doll-btns');
+    if (ds.active === id) { const on = el('button', 'btn small gold', '동행 중'); on.disabled = true; btns.appendChild(on); }
+    else { const eq = el('button', 'btn small gold', '동행'); eq.type = 'button'; eq.dataset.dollEquip = id; eq.addEventListener('click', () => { equipDoll(id); refreshModal(); }); btns.appendChild(eq); }
+    if (cnt > 1) {
+      const ex = el('button', 'btn small', `여분 ${cnt - 1}개 분해 (+${fmtComma((DOLL_SELL[d.rar] || 0) * (cnt - 1))}G)`);
+      ex.type = 'button'; ex.dataset.dollDismantle = id;
+      ex.addEventListener('click', () => { dismantleDollExtras(id); refreshModal(); });
+      btns.appendChild(ex);
+    }
+    row.appendChild(btns);
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+}
+
 /* ---------- 초기화 ---------- */
 function uiBoot() {
   $('modalClose').addEventListener('click', closeModal);
@@ -1630,6 +1852,7 @@ function uiBoot() {
   $('btnRevive').addEventListener('click', () => { sfx('ui'); reviveInTown(); });
   $('btnBag').addEventListener('click', () => openBag());
   $('btnStats').addEventListener('click', () => openStats());
+  const dollBtn = $('btnDoll'); if (dollBtn) dollBtn.addEventListener('click', () => openDolls());
   const autoBtn = $('btnAuto');
   if (autoBtn) autoBtn.addEventListener('click', () => { audioInit(); toggleAuto(); });
   const cp = $('charPanel');

@@ -15,7 +15,8 @@ const KEYS = {
   satiety: 'dark_ruin_rpg_satiety', alignment: 'dark_ruin_rpg_alignment',
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
   sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills',
-  autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone'
+  autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone',
+  dolls: 'dark_ruin_rpg_dolls'
 };
 
 /* ---------- 도트 스프라이트 (문자열 맵 → 팔레트) ---------- */
@@ -308,6 +309,30 @@ const SPRITES = {
       '.oPppppppPo.','..oPppppPo..','..oPp..pPo..','..ooo..ooo..'
     ]
   },
+  darkelf: {
+    pal: { o:'#0c0a12', H:'#2e2340', h:'#4a3a66', s:'#c9a6d8', k:'#ff4f6a', A:'#231c30', a:'#15101d', P:'#6a3b8a', p:'#3d2154', w:'#cfd6e8', G:'#8a6a30' },
+    rows: [
+      '....oooo....','...oHHHHo...','..oHhhhhHo..','..oHskksHo..','..oHsGGsHo..','...oHssHo...',
+      '..oPPAApPo..','.oPAAwwAAo..','.oPpAAAApo..','.oPAAaaAAo..','..oPAAAAo...','..oPpAApPo..',
+      '..oaa..aao..','..oAA..AAo..','..oaa..aao..','..ooo..ooo..'
+    ]
+  },
+  lord: {
+    pal: { o:'#0e0b0a', h:'#d7dee9', s:'#d8b28c', k:'#2a1f18', B:'#244a7a', b:'#173054', G:'#e6c05a', g:'#8a6a30', R:'#8a2a2a' },
+    rows: [
+      '....oooo....','...oGGGGo...','..oGhhhhGo..','..oGskssGo..','..oGssssGo..','...oGssGo...',
+      '.oRBBGGBBo..','oRBBGggGBBo.','oRBbBGGbBbo.','oRBbBBBBbbo.','.oRBBbbBBo..','..oBBBBBBo..',
+      '..oBB..BBo..','..obb..bbo..','..oBB..BBo..','..ooo..ooo..'
+    ]
+  },
+  dragoon: {
+    pal: { o:'#120a08', R:'#8a2a24', r:'#5d1a16', A:'#5a5866', a:'#34323e', h:'#c8ccd8', k:'#ffb84a', G:'#c9a45a', g:'#6e5a30', H:'#e8e2d2' },
+    rows: [
+      '..o......o..','..oHo..oHo..','..oRRRRRRo..','..oAkkkkAo..','..oAaAAaAo..','...oAAAAo...',
+      '.oAAGggGAAo.','oAARRRRRRAAo','oAaRRGGRRaAo','oAaRRRRRRaAo','.oAARRRRAAo.','..oRRrrRRo..',
+      '..oAA..AAo..','..oaa..aao..','..oAA..AAo..','..ooo..ooo..'
+    ]
+  },
   tflameknight: {
     pal: { o:'#170a07', R:'#b83a22', r:'#7a2214', G:'#e6b455', g:'#8a6a30', Y:'#ffb84a', y:'#ffe08a', k:'#fff2c0' },
     rows: [
@@ -365,8 +390,45 @@ const CLASSES = {
       { name: '서리 파동', mp: 18, cd: 6.0, desc: '주변을 얼려 1.1배 피해·이동 감속' },
       { name: '치유 주문', mp: 22, cd: 12.0, desc: '최대 HP의 30%를 회복' }
     ]
+  },
+  darkelf: {
+    id: 'darkelf', name: '다크엘프', sprite: 'darkelf', role: '근접 · 쌍검과 치명타',
+    desc: '그림자처럼 파고들어 빠른 쌍검 연격과 치명타로 적의 숨통을 끊습니다.',
+    skills: ['쌍검 3연타', '그림자 연격 (3연속 베기)', '맹독 암습 (치명타·기절)'],
+    stats: { STR: 11, DEX: 16, CON: 10, INT: 9, WIS: 9, CHA: 10 },
+    hpG: 18, mpG: 6, atkG: 2.4, spd: 4.2, atkInt: 0.34, potionCd: 1.0, critBonus: 0.03,
+    starterWeapon: 'd1', skillNames: ['그림자연격', '맹독암습', ''],
+    skillInfo: [
+      { name: '그림자 연격', mp: 10, cd: 4.0, desc: '전방으로 파고들며 0.85배 3연속 베기' },
+      { name: '맹독 암습', mp: 18, cd: 7.0, desc: '치명타로 2.4배 피해·기절·넉백' }
+    ]
+  },
+  lord: {
+    id: 'lord', name: '군주', sprite: 'lord', role: '근접 · 지휘와 균형',
+    desc: '지휘의 함성으로 전열을 다스리고 경험치·골드 획득을 높이는 균형형 군주입니다.',
+    skills: ['세이버 3연타', '지휘의 함성 (공격·경험치·골드 증가)', '정의의 일격 (광역)'],
+    stats: { STR: 13, DEX: 12, CON: 12, INT: 11, WIS: 12, CHA: 15 },
+    hpG: 22, mpG: 8, atkG: 2.5, spd: 3.7, atkInt: 0.46, potionCd: 1.0,
+    starterWeapon: 'l1', skillNames: ['지휘함성', '정의일격', ''],
+    skillInfo: [
+      { name: '지휘의 함성', mp: 12, cd: 20.0, desc: '30초간 공격력 +15%, 경험치·골드 획득 +20%' },
+      { name: '정의의 일격', mp: 16, cd: 6.5, desc: '전방을 크게 베어 1.8배 광역 피해' }
+    ]
+  },
+  dragoon: {
+    id: 'dragoon', name: '용기사', sprite: 'dragoon', role: '근접 · 창과 흡혈',
+    desc: '긴 창으로 넓게 찌르고 가한 피해의 일부를 체력으로 되돌려 받는 고화력 전사입니다.',
+    skills: ['창 3연타', '용의 일격 (넓은 찌르기·흡혈)', '용혈 폭발 (광역·흡혈)'],
+    stats: { STR: 15, DEX: 10, CON: 15, INT: 8, WIS: 8, CHA: 9 },
+    hpG: 24, mpG: 5, atkG: 2.9, spd: 3.4, atkInt: 0.52, potionCd: 1.0, lifeSteal: 0.03,
+    starterWeapon: 'v1', skillNames: ['용의일격', '용혈폭발', ''],
+    skillInfo: [
+      { name: '용의 일격', mp: 10, cd: 4.5, desc: '긴 사거리로 1.7배 찌르기·피해의 20% 흡혈' },
+      { name: '용혈 폭발', mp: 20, cd: 8.5, desc: '주변을 휩쓸어 1.9배 광역 피해·피해의 20% 흡혈' }
+    ]
   }
 };
+const CLASS_IDS = ['knight', 'elf', 'mage', 'darkelf', 'lord', 'dragoon'];
 
 /* ---------- 장비 ---------- */
 const ITEM_BASE = {};
@@ -394,6 +456,30 @@ const WEAPON_BASES = {
     { id: 'm4', name: '공허의 지팡이', rar: 'epic', atk: 26, mp: 45, int: 3, crit: 0.04, cls: 'mage' },
     { id: 'm5', name: '별빛의 대지팡이', rar: 'legendary', atk: 41, mp: 70, int: 5, crit: 0.06, cls: 'mage' },
     { id: 'm6', name: '태초의 마도서 지팡이', rar: 'mythic', atk: 60, mp: 100, int: 8, wis: 3, crit: 0.09, cls: 'mage' }
+  ],
+  darkelf: [
+    { id: 'd1', name: '낡은 쌍단검', rar: 'normal', atk: 4, crit: 0.04, cls: 'darkelf' },
+    { id: 'd2', name: '강철 크로우', rar: 'advanced', atk: 9, crit: 0.05, cls: 'darkelf' },
+    { id: 'd3', name: '그림자 쌍검', rar: 'rare', atk: 15, dex: 2, crit: 0.07, cls: 'darkelf' },
+    { id: 'd4', name: '심연의 쌍아검', rar: 'epic', atk: 25, dex: 3, crit: 0.09, cls: 'darkelf' },
+    { id: 'd5', name: '용혈의 쌍검', rar: 'legendary', atk: 39, dex: 5, hp: 40, crit: 0.12, cls: 'darkelf' },
+    { id: 'd6', name: '제왕의 쌍월검', rar: 'mythic', atk: 56, dex: 8, crit: 0.17, cls: 'darkelf' }
+  ],
+  lord: [
+    { id: 'l1', name: '낡은 세이버', rar: 'normal', atk: 4, w: 8, cls: 'lord' },
+    { id: 'l2', name: '강철 세이버', rar: 'advanced', atk: 9, w: 10, cls: 'lord' },
+    { id: 'l3', name: '기사의 세이버', rar: 'rare', atk: 15, w: 12, crit: 0.03, cls: 'lord' },
+    { id: 'l4', name: '심연의 지휘검', rar: 'epic', atk: 26, str: 2, cha: 2, crit: 0.04, cls: 'lord' },
+    { id: 'l5', name: '용혈의 군주검', rar: 'legendary', atk: 40, str: 4, hp: 60, cha: 3, crit: 0.07, cls: 'lord' },
+    { id: 'l6', name: '제왕의 지휘검', rar: 'mythic', atk: 58, str: 6, cha: 6, hp: 50, crit: 0.10, cls: 'lord' }
+  ],
+  dragoon: [
+    { id: 'v1', name: '낡은 창', rar: 'normal', atk: 5, w: 9, cls: 'dragoon' },
+    { id: 'v2', name: '강철 창', rar: 'advanced', atk: 10, w: 12, cls: 'dragoon' },
+    { id: 'v3', name: '기병의 창', rar: 'rare', atk: 16, w: 14, str: 1, cls: 'dragoon' },
+    { id: 'v4', name: '심연의 용창', rar: 'epic', atk: 27, w: 15, str: 3, hp: 30, cls: 'dragoon' },
+    { id: 'v5', name: '용혈의 성창', rar: 'legendary', atk: 42, w: 17, str: 5, hp: 70, crit: 0.07, cls: 'dragoon' },
+    { id: 'v6', name: '제왕의 용창', rar: 'mythic', atk: 62, str: 8, con: 3, hp: 80, crit: 0.10, cls: 'dragoon' }
   ]
 };
 const ARMOR_BASES = [
@@ -418,14 +504,16 @@ const GLOVES_BASES = [
   { id: 'g2', name: '힘의 장갑', rar: 'advanced', def: 2, atk: 2, str: 2, cls: 'any' },
   { id: 'g3', name: '명중의 장갑', rar: 'rare', def: 3, atk: 4, dex: 2, crit: 0.02, cls: 'any' },
   { id: 'g4', name: '심연의 강철 장갑', rar: 'epic', def: 5, atk: 6, str: 2, crit: 0.02, cls: 'any' },
-  { id: 'g5', name: '용화의 장갑', rar: 'legendary', def: 8, atk: 10, str: 4, dex: 2, crit: 0.04, cls: 'any' }
+  { id: 'g5', name: '용화의 장갑', rar: 'legendary', def: 8, atk: 10, str: 4, dex: 2, crit: 0.04, cls: 'any' },
+  { id: 'g6', name: '제왕의 파멸 장갑', rar: 'mythic', def: 13, atk: 16, str: 7, dex: 4, crit: 0.06, cls: 'any' }
 ];
 const CLOAK_BASES = [
   { id: 'c1', name: '낡은 망토', rar: 'normal', def: 1, hp: 5, mp: 5, cls: 'any' },
   { id: 'c2', name: '보호의 망토', rar: 'advanced', def: 3, hp: 14, mp: 10, cls: 'any' },
   { id: 'c3', name: '마법 저항 망토', rar: 'rare', def: 4, mr: 12, mp: 20, wis: 1, cls: 'any' },
   { id: 'c4', name: '공허의 망토', rar: 'epic', def: 6, mr: 8, hp: 20, mp: 28, wis: 2, cls: 'any' },
-  { id: 'c5', name: '성좌의 망토', rar: 'legendary', def: 10, mr: 16, hp: 40, mp: 50, wis: 4, crit: 0.05, cls: 'any' }
+  { id: 'c5', name: '성좌의 망토', rar: 'legendary', def: 10, mr: 16, hp: 40, mp: 50, wis: 4, crit: 0.05, cls: 'any' },
+  { id: 'c6', name: '제왕의 성야 망토', rar: 'mythic', def: 16, mr: 24, hp: 70, mp: 80, wis: 6, crit: 0.07, cls: 'any' }
 ];
 const RING_BASES = [
   { id: 'r1', name: '구리 반지', rar: 'normal', def: 1, hp: 8, cls: 'any' },
@@ -440,8 +528,10 @@ const AMULET_BASES = [
   { id: 'n2', name: '힘의 목걸이', rar: 'advanced', def: 1, str: 2, hp: 10, cls: 'any' },
   { id: 'n3', name: '지혜의 목걸이', rar: 'advanced', def: 1, int: 2, mp: 25, cls: 'any' },
   { id: 'n4', name: '민첩의 목걸이', rar: 'advanced', def: 1, dex: 2, crit: 0.02, cls: 'any' },
+  { id: 'n4r', name: '빛의 성물', rar: 'rare', def: 2, int: 2, wis: 1, mp: 30, crit: 0.02, cls: 'any' },
   { id: 'n5', name: '공허의 성물', rar: 'epic', def: 3, int: 3, wis: 2, mp: 45, crit: 0.03, cls: 'any' },
-  { id: 'n6', name: '성좌의 성물', rar: 'legendary', def: 5, int: 6, wis: 4, mp: 80, crit: 0.05, mr: 8, cls: 'any' }
+  { id: 'n6', name: '성좌의 성물', rar: 'legendary', def: 5, int: 6, wis: 4, mp: 80, crit: 0.05, mr: 8, cls: 'any' },
+  { id: 'n7', name: '제왕의 성흔 목걸이', rar: 'mythic', def: 8, atk: 8, int: 8, wis: 5, hp: 60, mp: 120, crit: 0.07, mr: 12, cls: 'any' }
 ];
 const EXTRA_BASE_GROUPS = [
   ['shirt', SHIRT_BASES], ['gloves', GLOVES_BASES], ['cloak', CLOAK_BASES], ['ring', RING_BASES], ['amulet', AMULET_BASES]
@@ -483,6 +573,7 @@ const RARITY = {
 };
 const RARITY_ORDER = ['normal', 'advanced', 'rare', 'epic', 'legendary', 'mythic'];
 const HIGH_RARITIES = ['epic', 'legendary', 'mythic'];
+const MAX_LEVEL = 200;
 const MAX_ENH = 9;
 const ENH_SAFE = { weapon: 6, armor: 4 };
 /* +1..안전선: 100% 성공. 안전선 초과: 실패 시 장비 증발 */
@@ -503,6 +594,131 @@ function enhInfo(kind, target) {
 function enhBonus(kind, enh) {
   if (enhCat(kind) === 'weapon') return { atk: enh * 2 };
   return { def: enh * 1, hp: enh * 4 };
+}
+
+/* ---------- 랜덤옵션 (무기·방어구·티·장갑·망토) ---------- */
+/* 옵션은 아이템 객체의 opts = { 키: 수치 } 로 저장된다. 기존 저장 아이템에는 opts가 없을 수 있으며 없으면 0으로 취급한다. */
+const RAND_OPT_KINDS = { weapon: 1, armor: 1, shirt: 1, gloves: 1, cloak: 1 };
+const RAND_OPT_DEFS = [
+  { k: 'atk', lo: 2, hi: 14, sell: 26 },
+  { k: 'def', lo: 2, hi: 14, sell: 22 },
+  { k: 'hp', lo: 15, hi: 140, sell: 1.3 },
+  { k: 'mp', lo: 8, hi: 70, sell: 1.3 },
+  { k: 'crit', lo: 0.005, hi: 0.045, pct: true, sell: 1100 },
+  { k: 'atkSpd', lo: 0.01, hi: 0.08, pct: true, sell: 800 },
+  { k: 'moveSpd', lo: 0.01, hi: 0.06, pct: true, sell: 600 },
+  { k: 'dodge', lo: 0.01, hi: 0.06, pct: true, sell: 900 },
+  { k: 'hpDrain', lo: 0.005, hi: 0.03, pct: true, sell: 900 },
+  { k: 'mpDrain', lo: 0.005, hi: 0.025, pct: true, sell: 700 },
+  { k: 'monsterDmg', lo: 0.02, hi: 0.12, pct: true, sell: 800 },
+  { k: 'expBonus', lo: 0.02, hi: 0.10, pct: true, sell: 700 },
+  { k: 'goldBonus', lo: 0.02, hi: 0.12, pct: true, sell: 700 },
+  { k: 'mr', lo: 2, hi: 12, sell: 11 }
+];
+const RAND_OPT_MAP = {};
+for (const d of RAND_OPT_DEFS) RAND_OPT_MAP[d.k] = d;
+const RAND_OPT_INFO = {
+  atk: { label: '공격력', fmt: v => '공격력 +' + v },
+  def: { label: '방어력', fmt: v => '방어력 +' + v },
+  hp: { label: '최대 HP', fmt: v => '최대 HP +' + v },
+  mp: { label: '최대 MP', fmt: v => '최대 MP +' + v },
+  crit: { label: '치명타', fmt: v => '치명타 +' + Math.round(v * 100) + '%' },
+  atkSpd: { label: '공격 속도', fmt: v => '공격 속도 +' + Math.round(v * 100) + '%' },
+  moveSpd: { label: '이동 속도', fmt: v => '이동 속도 +' + Math.round(v * 100) + '%' },
+  dodge: { label: '회피', fmt: v => '회피 +' + Math.round(v * 100) + '%' },
+  hpDrain: { label: 'HP 흡수', fmt: v => 'HP 흡수 +' + (Math.round(v * 1000) / 10) + '%' },
+  mpDrain: { label: 'MP 흡수', fmt: v => 'MP 흡수 +' + (Math.round(v * 1000) / 10) + '%' },
+  monsterDmg: { label: '몬스터 추가 피해', fmt: v => '몬스터 추가 피해 +' + Math.round(v * 100) + '%' },
+  expBonus: { label: '경험치 획득', fmt: v => '경험치 획득 +' + Math.round(v * 100) + '%' },
+  goldBonus: { label: '골드 획득', fmt: v => '골드 획득 +' + Math.round(v * 100) + '%' },
+  mr: { label: '마법 저항', fmt: v => '마법 저항 +' + v + '%' }
+};
+const RAND_OPT_COUNT = { normal: [1, 1], advanced: [1, 2], rare: [2, 2], epic: [2, 3], legendary: [3, 3], mythic: [4, 4] };
+const RAND_OPT_WEAPON_POOL = ['atk', 'crit', 'atkSpd', 'monsterDmg', 'hpDrain', 'mpDrain', 'moveSpd', 'expBonus', 'goldBonus'];
+const RAND_OPT_ARMOR_POOL = ['def', 'hp', 'mp', 'mr', 'dodge', 'atk', 'moveSpd', 'expBonus', 'goldBonus', 'hpDrain'];
+function rollRandomOptions(rar, kind) {
+  if (!RAND_OPT_KINDS[kind]) return undefined;
+  const ri = Math.max(0, RARITY_ORDER.indexOf(rar));
+  const cd = RAND_OPT_COUNT[rar] || [1, 1];
+  const cnt = cd[0] + Math.floor(Math.random() * (cd[1] - cd[0] + 1));
+  const pool = (kind === 'weapon' ? RAND_OPT_WEAPON_POOL : RAND_OPT_ARMOR_POOL).slice();
+  const out = {};
+  const t = ri / 5;
+  for (let i = 0; i < cnt && pool.length; i++) {
+    const k = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    const def = RAND_OPT_MAP[k];
+    if (!def) continue;
+    let v = def.lo + (def.hi - def.lo) * t * (0.75 + Math.random() * 0.5);
+    v = Math.min(def.hi, Math.max(def.lo * 0.6, v));
+    v = def.pct ? Math.round(v * 1000) / 1000 : Math.max(1, Math.round(v));
+    out[k] = v;
+  }
+  return out;
+}
+function randomOptsOf(item) {
+  const o = item && item.opts;
+  return (o && typeof o === 'object') ? o : null;
+}
+function randOptLines(item) {
+  const o = randomOptsOf(item);
+  if (!o) return [];
+  const lines = [];
+  for (const k in o) {
+    const info = RAND_OPT_INFO[k]; if (!info) continue;
+    const v = o[k]; if (!v) continue;
+    lines.push(info.fmt(v));
+  }
+  return lines;
+}
+function randOptSellBonus(item) {
+  const o = randomOptsOf(item);
+  if (!o) return 0;
+  let sum = 0;
+  for (const k in o) { const def = RAND_OPT_MAP[k]; if (def) sum += o[k] * def.sell; }
+  return Math.round(sum);
+}
+function randOptCombatTotals(item, acc) {
+  const o = randomOptsOf(item);
+  if (!o) return acc;
+  for (const k in o) { if (k in acc) acc[k] += o[k]; }
+  return acc;
+}
+
+/* ---------- 마법인형 (게임 골드 소환 · 일반~신화) ---------- */
+const DOLL_COST = 5000;
+const DOLL_COST10 = 45000;
+const DOLL_RATES = { normal: 0.545, advanced: 0.27, rare: 0.12, epic: 0.045, legendary: 0.015, mythic: 0.005 };
+const DOLL_SELL = { normal: 400, advanced: 1200, rare: 3000, epic: 8000, legendary: 22000, mythic: 90000 };
+const DOLLS = [
+  { id: 'straw', name: '짚단 인형', rar: 'normal', opts: { expBonus: 0.05 } },
+  { id: 'clay', name: '점토 병정 인형', rar: 'normal', opts: { def: 2 } },
+  { id: 'cloth', name: '천 조각 요정 인형', rar: 'normal', opts: { hp: 25 } },
+  { id: 'copper', name: '구리 방패 인형', rar: 'advanced', opts: { def: 5, hp: 20 } },
+  { id: 'ironblade', name: '낡은 철검 인형', rar: 'advanced', opts: { atk: 4 } },
+  { id: 'flower', name: '들꽃 요정 인형', rar: 'advanced', opts: { expBonus: 0.08, goldBonus: 0.06 } },
+  { id: 'silver', name: '은빛 궁수 인형', rar: 'rare', opts: { atk: 7, crit: 0.02 } },
+  { id: 'blue', name: '푸른 마도 인형', rar: 'rare', opts: { mp: 50, mr: 6 } },
+  { id: 'goldmerchant', name: '황금 상단 인형', rar: 'rare', opts: { goldBonus: 0.12, expBonus: 0.05 } },
+  { id: 'blackknight', name: '흑기사 인형', rar: 'epic', opts: { atk: 12, def: 6 } },
+  { id: 'moonwitch', name: '달빛 마녀 인형', rar: 'epic', opts: { atk: 8, crit: 0.03, atkSpd: 0.04 } },
+  { id: 'ruinwarden', name: '성터 수호 인형', rar: 'epic', opts: { hp: 150, def: 10 } },
+  { id: 'dragon', name: '용의 화신 인형', rar: 'legendary', opts: { atk: 20, monsterDmg: 0.08 } },
+  { id: 'prophet', name: '별의 예언자 인형', rar: 'legendary', opts: { expBonus: 0.15, goldBonus: 0.12, mp: 60 } },
+  { id: 'king', name: '제왕의 혼 인형', rar: 'mythic', opts: { atk: 32, crit: 0.06, monsterDmg: 0.15 } },
+  { id: 'overlord', name: '성터의 지배자 인형', rar: 'mythic', opts: { atk: 26, atkSpd: 0.12, hpDrain: 0.04, moveSpd: 0.06 } },
+  { id: 'genesis', name: '태초의 별 인형', rar: 'mythic', opts: { expBonus: 0.25, goldBonus: 0.25, hp: 220, def: 12 } }
+];
+const DOLL_MAP = {};
+for (const d of DOLLS) DOLL_MAP[d.id] = d;
+function dollLine(doll) {
+  if (!doll) return '';
+  const o = doll.opts || {};
+  return Object.keys(o).filter(k => RAND_OPT_INFO[k]).map(k => RAND_OPT_INFO[k].fmt(o[k])).join(' · ');
+}
+function dollCombatTotals(doll, acc) {
+  if (!doll || !doll.opts) return acc;
+  for (const k in doll.opts) { if (k in acc) acc[k] += doll.opts[k]; }
+  return acc;
 }
 
 /* ---------- 소모품 / 주문서 ---------- */
@@ -1159,6 +1375,10 @@ const ZONES = {
 };
 const ZONE_ORDER = ['town', 'meadow', 'dungeon1', 'dungeon2', 'wasteland', 'frostfield', 'lavacave', 'abyss'];
 const ZONE_MENU_ORDER = ['town', 'meadow', 'wasteland', 'frostfield', 'dungeon1', 'lavacave', 'dungeon2', 'abyss'];
+/* 레벨 200 확장: 상위 4개 사냥터(황무지·협곡·용암·심연)는 플레이어 레벨 25를 넘으면 그만큼 몬스터 레벨이 올라간다.
+   레벨 25 이하에서는 기존 구간·난이도가 그대로 유지된다. */
+const HIGH_SCALE_ZONES = { wasteland: 1, frostfield: 1, lavacave: 1, abyss: 1 };
+const HIGH_SCALE_START = 25;
 
 /* 지역별 맵 메타 후처리: 고체 타일 판정 */
 for (const zid in ZONES) {
@@ -1171,7 +1391,7 @@ for (const zid in ZONES) {
 /* ---------- 몬스터 레벨 보정 ---------- */
 function monsterStats(type, lv) {
   const d = MONSTERS[type];
-  const dl = (lv && d.lvMax) ? (lv - d.lv) : 0;
+  const dl = lv ? Math.max(0, lv - d.lv) : 0;
   return {
     name: d.name, lv: lv || d.lv,
     hp: Math.round(d.hp * (1 + 0.22 * dl)),

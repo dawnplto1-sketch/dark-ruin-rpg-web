@@ -804,17 +804,19 @@ function drawWeapon(ctx, px, py, ang, cls, enh, atkAnim, flip) {
   if (atkAnim) {
     const p = 1 - Math.max(0, atkAnim.t / atkAnim.dur);
     const e = 1 - Math.pow(1 - p, 2);
-    if (cls === 'knight') swing = -1.25 + 2.5 * e;
+    if (cls === 'knight' || cls === 'lord') swing = -1.25 + 2.5 * e;
+    else if (cls === 'darkelf') swing = -0.9 + 1.8 * e;
+    else if (cls === 'dragoon') swing = -0.5 + 1.0 * e;
     else swing = -0.35 + 0.7 * e;
   }
   ctx.rotate(baseAng + swing);
 
-  if (cls === 'knight') {
+  if (cls === 'knight' || cls === 'lord') {
     // 검
-    const bladeLen = 30, bw = 3.4;
-    poly(ctx, [[4, -bw], [bladeLen - 4, -bw * 0.8], [bladeLen, 0], [bladeLen - 4, bw * 0.8], [4, bw]], '#c8d0dc', '#4a5361', 1);
-    ctx.fillStyle = '#eef2f8'; ctx.fillRect(6, -bw + 1, bladeLen - 10, 1.4);
-    ctx.fillStyle = '#8a6a38'; ctx.fillRect(2, -6, 3.4, 12); // 가드
+    const bladeLen = cls === 'lord' ? 31 : 30, bw = cls === 'lord' ? 3.8 : 3.4;
+    poly(ctx, [[4, -bw], [bladeLen - 4, -bw * 0.8], [bladeLen, 0], [bladeLen - 4, bw * 0.8], [4, bw]], cls === 'lord' ? '#e2d6b0' : '#c8d0dc', '#4a5361', 1);
+    ctx.fillStyle = cls === 'lord' ? '#fff4d6' : '#eef2f8'; ctx.fillRect(6, -bw + 1, bladeLen - 10, 1.4);
+    ctx.fillStyle = cls === 'lord' ? '#c9a45a' : '#8a6a38'; ctx.fillRect(2, -6, 3.4, 12); // 가드
     ctx.fillStyle = '#3a2a1c'; ctx.fillRect(-6, -2, 9, 4);
     const glow = enh >= 9 ? 1 : enh >= 7 ? 0.8 : enh >= 6 ? 0.5 : enh >= 5 ? 0.26 : 0;
     if (glow > 0) {
@@ -824,6 +826,37 @@ function drawWeapon(ctx, px, py, ang, cls, enh, atkAnim, flip) {
       gr.addColorStop(0, 'rgba(90,150,255,0)'); gr.addColorStop(0.5, `rgba(110,170,255,${a * glow})`); gr.addColorStop(1, `rgba(190,225,255,${a * 1.2 * glow})`);
       ctx.fillStyle = gr; ctx.fillRect(2, -bw - 3, bladeLen + 4, (bw + 3) * 2);
       ell(ctx, bladeLen * 0.6, 0, 12, 8, `rgba(100,165,255,${0.22 * glow})`);
+      ctx.restore();
+    }
+  } else if (cls === 'darkelf') {
+    // 쌍단검(크로우) 두 자루
+    const bl = 22, bw = 2.6;
+    for (const off of [{ dx: 0, dy: 0, a: 0 }, { dx: 5, dy: 4, a: 0.22 }]) {
+      ctx.save(); ctx.translate(off.dx, off.dy); ctx.rotate(off.a);
+      poly(ctx, [[3, -bw], [bl - 4, -bw * 0.7], [bl, 0], [bl - 4, bw * 0.7], [3, bw]], '#b9a4d9', '#3a2452', 1);
+      ctx.fillStyle = '#f0e6ff'; ctx.fillRect(5, -bw + 1, bl - 9, 1.1);
+      ctx.fillStyle = '#6a3b8a'; ctx.fillRect(1, -4, 2.4, 8);
+      ctx.fillStyle = '#241834'; ctx.fillRect(-5, -1.8, 7, 3.6);
+      ctx.restore();
+    }
+    const glow = enh >= 9 ? 1 : enh >= 7 ? 0.8 : enh >= 6 ? 0.5 : enh >= 5 ? 0.26 : 0;
+    if (glow > 0) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ell(ctx, bl * 0.6, 0, 13, 7, `rgba(150,110,255,${0.26 * glow})`);
+      ctx.restore();
+    }
+  } else if (cls === 'dragoon') {
+    // 긴 창
+    ctx.rotate(-swing * 0.25);
+    ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(42, 0); ctx.stroke();
+    poly(ctx, [[42, -5], [56, 0], [42, 5]], '#d8dce8', '#4a5361', 1);
+    ctx.fillStyle = '#c9a45a'; ctx.fillRect(36, -4, 4, 8);
+    ctx.fillStyle = '#8a2a24'; ctx.fillRect(38, -6, 3, 12);
+    const glow2 = enh >= 9 ? 1 : enh >= 7 ? 0.8 : enh >= 6 ? 0.5 : enh >= 5 ? 0.26 : 0;
+    if (glow2 > 0) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ell(ctx, 50, 0, 12, 8, `rgba(255,150,110,${0.32 * glow2})`);
       ctx.restore();
     }
   } else if (cls === 'elf') {
@@ -923,6 +956,33 @@ function drawPlayer(ctx, P, t) {
     drawWeapon(ctx, px, py + bob, aimTile, transformed ? (tf.weaponKind || 'knight') : cls, enh, P.attackAnim, flip);
   }
   // 스킬/공격 이펙트는 FX로 처리. 대상 표시
+}
+
+/* ---------- 동행 마법인형 (작은 픽셀 도트 — 가볍게) ---------- */
+function drawDollCompanion(ctx, t) {
+  const d = (typeof activeDoll === 'function') ? activeDoll() : null;
+  if (!d) return;
+  const back = (P.moveAngle || 0) + Math.PI * 0.78;
+  const dist = 0.72 + Math.sin(t * 2.4) * 0.08;
+  const [px, py] = project(P.fx + Math.cos(back) * dist, P.fy + Math.sin(back) * dist);
+  const bob = Math.sin(t * 3.2) * 2.2;
+  const col = (typeof RARITY !== 'undefined' && RARITY[d.rar]) ? RARITY[d.rar].color : '#d8cdb8';
+  ctx.save();
+  ell(ctx, px, py, 7, 3, 'rgba(0,0,0,0.35)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.22;
+  ell(ctx, px, py - 14 + bob, 12, 14, col);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  const s = 2;
+  const bx = px - 4 * s, by = py - 24 + bob;
+  ctx.fillStyle = '#f0e2c4'; ctx.fillRect(bx + 2 * s, by, 4 * s, 1.6 * s); // 얼굴 상단
+  ctx.fillStyle = '#1b1410'; ctx.fillRect(bx + 2.8 * s, by + 0.6 * s, 1 * s, 1 * s); ctx.fillRect(bx + 5.2 * s, by + 0.6 * s, 1 * s, 1 * s); // 눈
+  ctx.fillStyle = col; ctx.fillRect(bx + 1.6 * s, by - 1 * s, 4.8 * s, 1.4 * s); // 머리 장식
+  ctx.fillStyle = '#3a2c22'; ctx.fillRect(bx + 1 * s, by + 3 * s, 6 * s, 5 * s); // 몸통
+  ctx.fillStyle = col; ctx.fillRect(bx + 2 * s, by + 4.4 * s, 4 * s, 1 * s); // 허리띠
+  ctx.fillStyle = '#2a1f18'; ctx.fillRect(bx + 1.4 * s, by + 8 * s, 1.8 * s, 2 * s); ctx.fillRect(bx + 4.8 * s, by + 8 * s, 1.8 * s, 2 * s); // 다리
+  ctx.restore();
 }
 
 function drawMonster(ctx, m, t) {
@@ -1326,6 +1386,8 @@ function render() {
     else if (it.k === 'peer') { if (typeof drawPeer === 'function') drawPeer(ctx, it.o, gTime); }
     else drawPlayer(ctx, P, gTime);
   }
+  // 동행 마법인형
+  if (typeof drawDollCompanion === 'function') { try { drawDollCompanion(ctx, gTime); } catch (e) { } }
 
   // 4) 투사체 · FX · 파티클 · 플로팅 텍스트
   for (const pr of PROJ) drawProjectile(ctx, pr, gTime);

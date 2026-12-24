@@ -12,14 +12,15 @@ app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ZONES = {"town", "meadow", "dungeon1", "dungeon2", "wasteland", "frostfield", "lavacave", "abyss"}
 TRANSFORMS = {"skeleton", "orc", "darkarcher", "darkknight", "darkmage", "flameknight", "ruinlord"}
-CLASSES = {"knight", "elf", "mage"}
-MAX_HIT = 800  # 1회 타격 상한 (비정상 과다 딜 방지)
+CLASSES = {"knight", "elf", "mage", "darkelf", "lord", "dragoon"}
+MAX_HIT = 2500  # 1회 타격 상한 (비정상 과다 딜 방지 · Lv.200 확장 반영)
+MAX_LEVEL = 200
 
 RAID_BOSSES = [
-    ("성터의 군주", 18000),
-    ("타락한 성기사", 21000),
-    ("심연의 대주교", 24000),
-    ("검은 용의 그림자", 28000),
+    ("성터의 군주", 54000),
+    ("타락한 성기사", 63000),
+    ("심연의 대주교", 72000),
+    ("검은 용의 그림자", 84000),
 ]
 
 
@@ -300,7 +301,7 @@ def system_post():
     t = data.get("type")
     text = None
     if t == "levelup":
-        lv = to_int(data.get("lv"), 2, 90, 2)
+        lv = to_int(data.get("lv"), 2, MAX_LEVEL, 2)
         text = "%s님이 Lv.%d에 도달했습니다! 축하합니다!" % (nick, lv)
     elif t == "enh_success":
         enh = to_int(data.get("enh"), 6, 9, 6)
@@ -377,7 +378,7 @@ def raid_hit():
     u = uid()
     nick = clean(data.get("nick"), 16) or "모험가"
     cls = data.get("cls") if data.get("cls") in CLASSES else "knight"
-    lv = to_int(data.get("lv"), 1, 90, 1)
+    lv = to_int(data.get("lv"), 1, MAX_LEVEL, 1)
     try:
         raw_dmg = float(data.get("dmg"))
     except (TypeError, ValueError):
@@ -415,7 +416,7 @@ def raid_hit():
                     "name": raid["name"],
                     "killer": nick,
                     "reward": True,
-                    "reward_gold": 300 + int(raid["season"]) * 150,
+                    "reward_gold": 600 + int(raid["season"]) * 300,
                 }
                 add_system_chat(
                     conn,
@@ -424,7 +425,7 @@ def raid_hit():
                 )
                 ns = int(raid["season"]) + 1
                 bname, bhp = RAID_BOSSES[(ns - 1) % len(RAID_BOSSES)]
-                bhp = bhp + max(0, ns - len(RAID_BOSSES)) * 4000
+                bhp = bhp + max(0, ns - len(RAID_BOSSES)) * 12000
                 conn.execute(
                     "INSERT INTO raid(season, name, max_hp, hp, started_at) VALUES(?,?,?,?,?)",
                     (ns, bname, bhp, bhp, now),
@@ -458,7 +459,7 @@ def profile_post():
     u = uid()
     nick = clean(data.get("nick"), 16) or "모험가"
     cls = data.get("cls") if data.get("cls") in CLASSES else "knight"
-    lv = to_int(data.get("lv"), 1, 90, 1)
+    lv = to_int(data.get("lv"), 1, MAX_LEVEL, 1)
     enchant = to_int(data.get("enchant"), 0, 9, 0)
     boss_kills = to_int(data.get("boss_kills"), 0, 100000, 0)
     align = to_int(data.get("align"), -30000, 30000, 0)
@@ -538,7 +539,7 @@ def presence_post():
     cls = data.get("cls") if data.get("cls") in CLASSES else "knight"
     x = to_float(data.get("x"), -5.0, 90.0, 0.0)
     y = to_float(data.get("y"), -5.0, 90.0, 0.0)
-    lv = to_int(data.get("lv"), 1, 90, 1)
+    lv = to_int(data.get("lv"), 1, MAX_LEVEL, 1)
     align = to_int(data.get("align"), -30000, 30000, 0)
     enchant = to_int(data.get("enchant"), 0, 9, 0)
     poly_raw = data.get("poly")
