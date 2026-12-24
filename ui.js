@@ -14,7 +14,10 @@ function fmtComma(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d)
 
 /* ---------- 모달 ---------- */
 let modalState = { title: '', builder: null };
+let modalOpenedAt = 0;
+function uiNowMs() { return (typeof tfNowMs === 'function') ? tfNowMs() : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()); }
 function showModal(title, builder) {
+  modalOpenedAt = uiNowMs();
   modalState = { title, builder };
   const t = $('modalTitle'); if (t) t.textContent = title;
   const m = $('modal'); if (m) m.classList.remove('hidden');
@@ -243,6 +246,7 @@ function uiOnPlayStart() {
   if (typeof applyNickToHud === 'function') applyNickToHud();
   uiUpdateAutoButton(true);
   uiUpdateHud(true);
+  try { if (typeof uiUpdatePartyBar === 'function') uiUpdatePartyBar(true); } catch (e) { }
 }
 let lastAutoUi = '';
 function uiUpdateAutoButton(force) {
@@ -389,6 +393,11 @@ function uiFrame(dt) {
     }
   }
   if (hudAcc > (PSF ? 0.16 : 0.08)) { hudAcc = 0; uiUpdateHud(false); }
+  // 다캐릭터 파티 바 (0.5초마다 갱신 — 4개 슬롯 요약)
+  if (typeof uiUpdatePartyBar === 'function') {
+    partyBarAcc += dt;
+    if (partyBarAcc >= 0.5) { partyBarAcc = 0; try { uiUpdatePartyBar(false); } catch (e) { } }
+  }
   // 타깃 바 / 보스 바
   updateTargetBars();
 }
@@ -1588,7 +1597,7 @@ function openGuard() {
       '북문 포탈로 안개 초원(초원 필드)으로 나가면, 그 안의 포탈로 해골 묘실 1층과 검은 성터 2층이 이어진다네. 2층에는 「성터의 군주」가 잠들어 있지.',
       '서쪽 관문 포탈은 잿빛 황무지, 동쪽 관문 포탈은 얼어붙은 협곡으로 이어진다네. 황무지 너머에는 용암 동굴, 협곡 너머에는 심연의 신전이 있지. 용암 동굴에는 「화염 군주 이그니스」, 심연의 신전에는 「심연의 제왕」이 군림하고 있으니 조심하게.',
       '「지역 이동」 목록 맨 아래의 군주의 투기장은 일반 몬스터 없이 보스만 되살아나는 전용 투기장이라네. 고블린 족장·오크 대장군·성터의 군주·서리 군주·화염 군주·심연의 제왕 6종이 자리를 지키고, 어느 보스든 처치할 때마다 신화 등급 장비가 최소 하나씩은 반드시 나오지.',
-      '오른쪽 미니맵이나 「지역 이동」 버튼을 누르면 어느 지역이든 한 번에 이동할 수 있지. 변신 주문서는 10레벨마다 새로운 모습이 열리고 1시간(60분) 동안 유지된다네.',
+      '오른쪽 미니맵이나 「지역 이동」 버튼을 누르면 어느 지역이든 한 번에 이동할 수 있지. 변신 주문서는 Lv.1 해골 병사부터 Lv.300 성터의 신왕까지 15단계로 열리고 1시간(60분) 동안 유지된다네.',
       '무기는 +6까지 안전하지만 +7부터 실패하면 장비가 사라진다네. 대장장이에게 신중히 맡기게.'
     ];
     for (const s of lines) { const p = el('p', null, s); p.style.marginBottom = '8px'; box.appendChild(p); }
@@ -1635,7 +1644,7 @@ function buildRegionBody(body) {
   body.appendChild(el('div', 'help-text', '지역을 이동해도 레벨·장비·골드·진행 상황은 그대로 유지됩니다.'));
 }
 
-/* ---------- 변신 선택 모달 (변신 주문서 · 10레벨마다 해금 · 지속 1시간) ---------- */
+/* ---------- 변신 선택 모달 (변신 주문서 · Lv.1~300 15단계 해금 · 지속 1시간) ---------- */
 function fmtClock(sec) { sec = Math.max(0, Math.ceil(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
 function transformBonusText(tf) {
   const p = [];
@@ -1645,6 +1654,8 @@ function transformBonusText(tf) {
   if (tf.def) p.push('방어 +' + tf.def);
   if (tf.crit) p.push('치명타 +' + Math.round(tf.crit * 100) + '%');
   if (tf.mpReg) p.push('MP회복 +' + tf.mpReg);
+  if (tf.hpPct) p.push('최대HP +' + Math.round(tf.hpPct * 100) + '%');
+  if (tf.mpPct) p.push('최대MP +' + Math.round(tf.mpPct * 100) + '%');
   if (tf.skillCost) p.push('스킬 MP -' + Math.round((1 - tf.skillCost) * 100) + '%');
   return p.join(' · ');
 }
@@ -1663,17 +1674,28 @@ function drawTransformPreview(cv, tf, unlocked, active) {
   g.drawImage(spr, W / 2 - spr._w * s / 2, H - spr._h * s - 2, spr._w * s, spr._h * s);
   g.globalAlpha = 1;
 }
+let tfModalGuardUntil = 0;   // 모달을 연 직후 같은 탭의 뒤따르는 클릭·연타를 무시 (400ms)
+let tfCardLockUntil = 0;     // 변신 카드 클릭 중복 방지 (400ms) — 주문서는 정확히 1장만 소비
 function openTransformModal() {
   if (P.dead) return;
+  if (typeof modalIsOpen === 'function' && modalIsOpen()) return;
+  const now = uiNowMs();
+  if (now < tfModalGuardUntil) return; // 직전 탭으로 막 열린 직후의 중복 열기 무시
+  tfModalGuardUntil = now + 400;
+  tfCardLockUntil = now + 400;
   audioInit(); sfx('ui');
   showModal('변신 — 모습 선택', buildTransformBody);
 }
 function buildTransformBody(body) {
   const cur = (typeof activeTransform === 'function') ? activeTransform() : null;
   const scCnt = S.scrolls.transform || 0;
+  const unlockedN = (typeof unlockedTransformCount === 'function') ? unlockedTransformCount(S.level) : 0;
+  const nextTf = (typeof nextTransformOf === 'function') ? nextTransformOf(S.level) : null;
   const top = el('div', 'tf-top');
-  top.appendChild(el('span', null, `변신 주문서 ${scCnt}장 · 현재 레벨 Lv.${S.level}`));
+  top.appendChild(el('span', null, `변신 주문서 ${scCnt}장 · 현재 Lv.${S.level} · 해금 ${unlockedN}/${TRANSFORM_ORDER.length}`));
   body.appendChild(top);
+  const nextHint = el('div', 'tf-next-hint' + (nextTf ? '' : ' done'), nextTf ? `다음 해금: Lv.${nextTf.lv} ${nextTf.name} (${nextTf.lv - S.level}레벨 남음)` : 'Lv.300 최종 변신까지 모두 해금했습니다.');
+  body.appendChild(nextHint);
   const msgEl = el('div', 'tf-msg'); msgEl.id = 'tfMsg';
   body.appendChild(msgEl);
   if (cur) {
@@ -1686,16 +1708,19 @@ function buildTransformBody(body) {
     ab.appendChild(rel);
     body.appendChild(ab);
   }
-  body.appendChild(el('div', 'sec-title', '변신 목록 — 10레벨마다 새 변신이 열립니다'));
+  body.appendChild(el('div', 'sec-title', `변신 목록 — 15단계 (내 레벨 Lv.${S.level} 기준 해금 ${unlockedN}개)`));
   const grid = el('div', 'tf-grid');
   for (const key of TRANSFORM_ORDER) {
     const tf = TRANSFORMS[key];
+    const tier = (typeof TRANSFORM_TIERS !== 'undefined' && TRANSFORM_TIERS[tf.tier]) ? TRANSFORM_TIERS[tf.tier] : { name: '일반', color: '#d8cdb8' };
     const unlocked = S.level >= tf.lv;
     const active = !!cur && cur.key === key;
-    const card = el('button', 'tf-card' + (unlocked ? '' : ' locked') + (active ? ' active' : ''));
+    const isNext = !!nextTf && nextTf.key === key;
+    const card = el('button', 'tf-card' + (unlocked ? '' : ' locked') + (active ? ' active' : '') + (isNext ? ' next' : ''));
     card.type = 'button';
     card.dataset.tf = key;
     card.dataset.lv = String(tf.lv);
+    card.dataset.tier = tf.tier || 'normal';
     if (!unlocked) card.disabled = true;
     const cv = document.createElement('canvas');
     cv.className = 'tf-sprite' + (unlocked ? '' : ' locked');
@@ -1705,16 +1730,24 @@ function buildTransformBody(body) {
     const meta = el('span', 'tf-meta');
     const nmRow = el('span', 'tf-name-row');
     nmRow.appendChild(el('b', 'tf-name', tf.name));
+    const tierEl = el('span', 'tf-tier', tier.name); tierEl.style.color = tier.color; tierEl.style.borderColor = tier.color;
+    nmRow.appendChild(tierEl);
     nmRow.appendChild(el('span', 'tf-lv ' + (unlocked ? 'open' : 'lock'), unlocked ? `Lv.${tf.lv} 해금` : `Lv.${tf.lv} 필요`));
     meta.appendChild(nmRow);
     meta.appendChild(el('span', 'tf-bonus', transformBonusText(tf)));
     meta.appendChild(el('span', 'tf-desc', tf.desc));
-    meta.appendChild(el('span', 'tf-state ' + (active ? 'on' : (unlocked ? 'ready' : 'lock')), active ? '변신 중' : (unlocked ? (scCnt > 0 ? '이 모습으로 변신' : '변신 주문서 없음') : `Lv.${tf.lv} 필요`)));
+    const stateTxt = active ? '변신 중' : (unlocked ? (scCnt > 0 ? '이 모습으로 변신' : '변신 주문서 없음') : `Lv.${tf.lv} 잠금 · ${tf.lv - S.level}레벨 남음`);
+    meta.appendChild(el('span', 'tf-state ' + (active ? 'on' : (unlocked ? 'ready' : 'lock')), stateTxt));
     card.appendChild(meta);
     if (unlocked) {
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const now = uiNowMs();
+        if (now < tfCardLockUntil) return; // 모달이 막 열린 직후의 유령 클릭·빠른 연타는 무시 (정확히 1회만)
+        tfCardLockUntil = now + 400;
         const res = applyTransform(key);
         if (res && res.ok) { sfx('ui'); closeModal(); }
+        else if (res && res.reason === 'busy') { return; }
         else if (res && res.reason === 'no_scroll') { msgEl.textContent = '변신 주문서가 부족합니다. 잡화상인에게서 구매하거나 몬스터·보스 드롭으로 얻으세요.'; msgEl.className = 'tf-msg err'; }
         else { msgEl.textContent = '지금은 변신할 수 없습니다.'; msgEl.className = 'tf-msg err'; }
       });
@@ -1722,19 +1755,32 @@ function buildTransformBody(body) {
     grid.appendChild(card);
   }
   body.appendChild(grid);
-  body.appendChild(el('div', 'help-text', '변신 주문서 1장을 사용하면 선택한 모습으로 1시간(60분) 동안 변신합니다. 변신 중 다른 모습을 고르거나 다시 사용하면 60분으로 새로 채워집니다. 변신 보너스는 공격력·방어(AC)·치명타·MP 회복·공격속도·이동속도에 바로 반영됩니다.'));
+  body.appendChild(el('div', 'help-text', '변신 주문서 1장을 사용하면 선택한 모습으로 1시간(60분) 동안 변신합니다. 변신 중 다른 모습을 고르거나 다시 사용하면 60분으로 새로 채워집니다. 변신 보너스(공격력·공격속도·이동속도·방어(AC)·치명타·최대HP·최대MP·MP 회복·스킬 MP 소모)는 바로 반영됩니다.'));
 }
 
 /* ---------- 새 게임 (직업 선택 + 이름 입력 화면으로) ---------- */
 function resetToTitleForNewGame() {
-  // 1) 현재 세션의 저장값 비우기 (보기 전용 링크에서는 저장이 막혀 있을 수 있음)
+  // 1) 현재 슬롯의 저장값만 비우기 — 다른 슬롯 캐릭터와 슬롯 메타는 그대로 유지한다
   try {
     const del = [];
+    const slotPre = (activeSlot >= 2) ? ('dark_ruin_rpg_s' + activeSlot + '_') : null;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.indexOf('dark_ruin_rpg_') === 0) del.push(k);
+      if (!k) continue;
+      if (slotPre) { if (k.indexOf(slotPre) === 0) del.push(k); continue; } // 슬롯 2~4: 그 슬롯 접두어 키만
+      if (k.indexOf('dark_ruin_rpg_') !== 0) continue;
+      if (isSlotMetaKey(k)) continue; // 슬롯 메타·다른 슬롯 키는 보존
+      del.push(k);
     }
     del.forEach(k => localStorage.removeItem(k));
+    if (typeof clearSaveMirror === 'function') clearSaveMirror();
+    if (typeof SLOTS_META !== 'undefined') {
+      const m = getSlotMeta(activeSlot, true);
+      m.huntOn = false; m.zone = ''; m.lastTs = Date.now(); m.hpPct = 100;
+      resetSlotSess(m, Date.now());
+      saveSlotsMetaNow();
+      slotActiveTrack = null;
+    }
   } catch (e) { }
   // 2) 진행 중이던 게임/예약 저장/오버레이 정리
   running = false;
@@ -1789,7 +1835,7 @@ function openNewGameConfirm() {
   audioInit(); sfx('ui');
   showModal('새 게임', (body) => {
     const box = el('div', 'newgame-confirm');
-    box.appendChild(el('p', 'newgame-text', '현재 진행 중인 화면의 데이터를 초기화하고 직업 선택(Lv.1 새 캐릭터)부터 시작할까요?'));
+    box.appendChild(el('p', 'newgame-text', `현재 슬롯(${activeSlot})의 캐릭터만 초기화하고 직업 선택(Lv.1 새 캐릭터)부터 다시 시작할까요? 다른 슬롯 캐릭터는 그대로 유지됩니다.`));
     box.appendChild(el('p', 'newgame-note', '※ 공유 링크에서 새 게임을 해도 원래 주인의 저장 데이터는 바뀌지 않아요.'));
     const row = el('div', 'detail-actions newgame-actions');
     const cancel = el('button', 'btn ghost', '취소');
@@ -1808,12 +1854,56 @@ function openNewGameConfirm() {
 let offlineResult = null;
 function uiShowOfflineSettle(res) {
   offlineResult = res;
+  // 활성 슬롯 정산이 없어도 동시 육성 중이던 다른 슬롯의 정산이 있으면 모달을 보여준다
+  if (!res && !(typeof SLOT_OFFLINE_RESULTS !== 'undefined' && SLOT_OFFLINE_RESULTS.length)) return;
   showModal('오프라인 사냥 정산', buildOfflineSettleBody);
   // AudioContext 초기화·효과음은 모달을 띄운 뒤로 미뤄 모달 표시를 막지 않는다
   setTimeout(() => { try { audioInit(); sfx('levelup'); vib([15, 30, 40]); } catch (e) { } }, 0);
 }
+function buildSlotOfflineSection(body) {
+  const list = (typeof SLOT_OFFLINE_RESULTS !== 'undefined') ? SLOT_OFFLINE_RESULTS : [];
+  if (!list.length) return;
+  const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const sec = el('div', 'offline-box slot-offline-box');
+  sec.id = 'slotOfflineSettle';
+  const head = el('div', 'offline-head');
+  head.appendChild(el('b', null, `다른 슬롯 동시 육성 정산 (${list.length}명)`));
+  head.appendChild(el('div', 'offline-note', '앱이 닫혀 있던 동안 동시 육성 ON이던 슬롯들이 각각 자동으로 사냥을 이어갔습니다.'));
+  sec.appendChild(head);
+  const wrap = el('div', 'slot-offline-list');
+  for (const r of list) {
+    const row = el('div', 'slot-offline-row');
+    row.dataset.slot = String(r.slot);
+    const t = el('div', 'slot-offline-title');
+    t.appendChild(el('b', null, `슬롯 ${r.slot} 「${r.nick}」`));
+    t.appendChild(el('span', null, ` ${r.clsName} Lv.${r.lvFrom}${r.lvTo > r.lvFrom ? ` → Lv.${r.lvTo}` : ` (Lv.${r.lvTo})`}`));
+    row.appendChild(t);
+    row.appendChild(el('div', 'slot-offline-line', `「${r.zoneName}」 ${r.durationText} · ${fmt(r.kills)}마리 처치`));
+    row.appendChild(el('div', 'slot-offline-line', `+${fmt(r.exp)} 경험치 · +${fmt(r.gold)}G` + (r.keptEquip ? ` · 장비 ${fmt(r.keptEquip)}개 보관` : '') + (r.soldCount ? ` · 자동 판매 ${fmt(r.soldCount)}개 (+${fmt(r.soldGold)}G)` : '')));
+    if (r.lvTo > r.lvFrom) row.appendChild(el('div', 'slot-offline-line', `레벨 업! 스탯 포인트 +${fmt(r.statPoints)}`));
+    if (r.notable && r.notable.length) {
+      const nl = el('div', 'offline-notable');
+      for (const it of r.notable.slice(0, 5)) { const line = el('div', 'offline-item', `[${RARITY[it.rar].name}] ${it.name}`); line.style.color = it.color; nl.appendChild(line); }
+      row.appendChild(nl);
+    }
+    wrap.appendChild(row);
+  }
+  sec.appendChild(wrap);
+  body.appendChild(sec);
+}
 function buildOfflineSettleBody(body) {
-  const r = offlineResult; if (!r) return;
+  const r = offlineResult;
+  if (!r) {
+    const only = el('div', 'offline-box');
+    only.appendChild(el('div', 'offline-head', '메인 슬롯은 오프라인 자동 사냥 상태가 아니었고, 다른 동시 육성 슬롯의 정산만 도착했습니다.'));
+    body.appendChild(only);
+    buildSlotOfflineSection(body);
+    const row0 = el('div', 'detail-actions offline-actions');
+    const ok0 = el('button', 'btn gold', '확인 · 받기'); ok0.id = 'btnOfflineOk'; ok0.type = 'button';
+    ok0.addEventListener('click', () => { offlineResult = null; if (typeof SLOT_OFFLINE_RESULTS !== 'undefined') SLOT_OFFLINE_RESULTS.length = 0; closeModal(); if (typeof sfx === 'function') sfx('coin'); });
+    row0.appendChild(ok0); body.appendChild(row0);
+    return;
+  }
   const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const box = el('div', 'offline-box');
   box.id = 'offlineSettle';
@@ -1890,10 +1980,11 @@ function buildOfflineSettleBody(body) {
   const row = el('div', 'detail-actions offline-actions');
   const ok = el('button', 'btn gold', '확인 · 받기');
   ok.id = 'btnOfflineOk'; ok.type = 'button';
-  ok.addEventListener('click', () => { offlineResult = null; closeModal(); if (typeof sfx === 'function') sfx('coin'); });
+  ok.addEventListener('click', () => { offlineResult = null; if (typeof SLOT_OFFLINE_RESULTS !== 'undefined') SLOT_OFFLINE_RESULTS.length = 0; closeModal(); if (typeof sfx === 'function') sfx('coin'); });
   row.appendChild(ok);
   box.appendChild(row);
   body.appendChild(box);
+  buildSlotOfflineSection(body);
 }
 
 /* ---------- 마법인형 (골드 소환 · 동행) ---------- */
@@ -1996,8 +2087,9 @@ function buildDollsBody(body) {
 
 /* ---------- 초기화 ---------- */
 function uiBoot() {
+  try { if (typeof initSlots === 'function') initSlots(); } catch (e) { }
   $('modalClose').addEventListener('click', closeModal);
-  $('modalBackdrop').addEventListener('click', closeModal);
+  $('modalBackdrop').addEventListener('click', () => { if (uiNowMs() - modalOpenedAt < 300) return; closeModal(); });
   $('btnRevive').addEventListener('click', () => { sfx('ui'); reviveInTown(); });
   $('btnBag').addEventListener('click', () => openBag());
   $('btnStats').addEventListener('click', () => openStats());
@@ -2056,14 +2148,19 @@ function uiBoot() {
     // → 첫 프레임(rAF)을 먼저 그린 뒤 실행해 '게임 시작' 화면이 바로 뜨도록 한다
     requestAnimationFrame(() => {
       setTimeout(() => {
+        let ores = null;
         try {
-          if (typeof offlineOnBoot === 'function') offlineOnBoot(offlinePend);
+          if (typeof slotBootCatchup === 'function') { try { slotBootCatchup(); } catch (e) { } }
+          if (typeof offlineOnBoot === 'function') ores = offlineOnBoot(offlinePend);
           else offlinePendingGuard = false;
+          if (!ores && typeof slotShowPendingOffline === 'function') slotShowPendingOffline();
         } catch (e) { offlinePendingGuard = false; }
+        try { if (typeof uiBindSlotControls === 'function') uiBindSlotControls(); } catch (e) { }
       }, 0);
     });
   } else {
     initTitleScreen();
+    try { if (typeof uiBindSlotControls === 'function') uiBindSlotControls(); } catch (e) { }
   }
   startLoop();
 }

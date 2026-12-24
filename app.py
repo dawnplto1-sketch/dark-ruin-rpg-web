@@ -608,7 +608,7 @@ def presence_get():
 
 # ---------------------------------------------------------------- 정적 페이지
 ALLOWED_STATIC = {
-    "index.html", "style.css", "data.js", "render.js", "online.js", "game.js", "ui.js",
+    "index.html", "style.css", "data.js", "render.js", "online.js", "game.js", "slots.js", "ui.js",
 }
 
 

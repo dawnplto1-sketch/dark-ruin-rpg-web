@@ -30,16 +30,17 @@ function validateNick(raw) {
   if (n.length > NICK_MAX) return { ok: false, error: '이름은 ' + NICK_MAX + '자까지 입력할 수 있습니다. (현재 ' + n.length + '자)' };
   return { ok: true, nick: n };
 }
+function nickStorageKey() { return (typeof slotKey === 'function') ? slotKey(NICK_KEY) : NICK_KEY; }
 function getNick() {
   let n = null;
-  try { n = localStorage.getItem(NICK_KEY); } catch (e) { }
+  try { n = localStorage.getItem(nickStorageKey()); } catch (e) { }
   n = normalizeNick(n).slice(0, NICK_MAX);
   return n || NICK_DEFAULT;
 }
 function setNick(v) {
   const r = validateNick(v);
   if (!r.ok) return null;
-  try { localStorage.setItem(NICK_KEY, r.nick); } catch (e) { }
+  try { localStorage.setItem(nickStorageKey(), r.nick); } catch (e) { }
   return r.nick;
 }
 

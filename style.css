@@ -486,14 +486,19 @@ h1,h2,h3,p{ margin:0; }
 #minimapWrap:active{ filter:brightness(1.18); }
 
 /* 변신 선택 모달 */
-.tf-top{ display:flex; justify-content:flex-end; font-family:Galmuri11, sans-serif; font-size:11.5px; color:#ffd166; margin-bottom:6px; }
+.tf-top{ display:flex; justify-content:flex-end; font-family:Galmuri11, sans-serif; font-size:11.5px; color:#ffd166; margin-bottom:4px; }
+.tf-next-hint{ font-size:11px; color:#cfe0ff; margin-bottom:5px; }
+.tf-next-hint.done{ color:#9fe0a8; }
+.tf-tier{ font-family:Galmuri11, sans-serif; font-size:9px; line-height:1; padding:1px 4px; border:1px solid #8a7a5a; border-radius:4px; white-space:nowrap; }
+.tf-card.next{ border-color:#7fa8d8; box-shadow:inset 0 0 0 1px rgba(127,168,216,.35); }
+.qslot, .tf-card, #modal button, #modalBackdrop{ touch-action:manipulation; }
 .tf-msg{ font-size:11.5px; line-height:1.4; }
 .tf-msg.err{ color:#ff9a8a; margin-bottom:6px; }
 .tf-active-box{ display:flex; flex-direction:column; gap:3px; padding:8px 10px; margin-bottom:6px; background:rgba(90,60,120,.22); border:1px solid #8a6aa8; border-radius:9px; font-size:11.5px; color:#dcd0e8; }
 .tf-active-box b{ font-family:Galmuri11, sans-serif; font-weight:400; font-size:13.5px; color:#f4e2c8; }
 .tf-release{ margin-top:4px; align-self:flex-start; min-height:38px; }
 .tf-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
-.tf-card{ display:flex; align-items:flex-start; gap:6px; min-height:86px; padding:7px 8px; background:rgba(0,0,0,.24); border:1px solid #4a3c2a; border-radius:9px; text-align:left; min-width:0; }
+.tf-card{ display:flex; align-items:flex-start; gap:6px; min-height:86px; padding:7px 8px; background:rgba(0,0,0,.24); border:1px solid #4a3c2a; border-radius:9px; text-align:left; min-width:0; touch-action:manipulation; }
 .tf-card:active{ filter:brightness(1.2); }
 .tf-card.locked{ opacity:.58; filter:grayscale(.35); cursor:default; }
 .tf-card.active{ border-color:#e0b45a; background:rgba(120,90,40,.28); }
@@ -574,3 +579,73 @@ h1,h2,h3,p{ margin:0; }
 .auto-sell-opt.danger.on{ border-color:#f08a8a; background:linear-gradient(180deg,#5a2b2b,#2a1414); box-shadow:inset 0 0 0 1px #f08a8a; }
 .auto-sell-confirm{ display:flex; flex-direction:column; gap:6px; padding:8px 9px; border:1px solid #b05a4a; border-radius:9px; background:rgba(60,24,20,.5); font-size:12px; color:#f0d8cc; line-height:1.4; }
 .auto-sell-confirm b{ color:#ffd8cc; font-size:12.5px; }
+
+/* ---------------- 다캐릭터 슬롯 (파티 바 · 슬롯 모달 · 동시 육성) ---------------- */
+.party-btn{ grid-column:1/-1; height:34px; display:flex; align-items:center; justify-content:center; gap:6px; border-color:#6a7a9a; color:#dfe8ff; background:linear-gradient(180deg,#2e3548,#191d29); touch-action:manipulation; }
+.party-btn .pb-top-lbl{ font-size:10.5px; }
+.party-btn .pb-cnt{ font-size:11px; color:#ffe27a; }
+.party-btn:active{ filter:brightness(1.25); }
+.party-bar{ display:flex; gap:3px; min-width:0; }
+.pb-chip{ flex:1 1 0; min-width:0; min-height:36px; padding:3px 4px 3px; display:flex; flex-direction:column; gap:2px; align-items:stretch; justify-content:center; background:linear-gradient(180deg, rgba(46,38,29,.94), rgba(22,18,13,.95)); border:1px solid #5a4a32; border-radius:7px; color:#d8cdb8; text-align:left; touch-action:manipulation; overflow:hidden; }
+.pb-chip:active{ filter:brightness(1.25); }
+.pb-chip.active{ border-color:#e0b45a; box-shadow:inset 0 0 0 1px rgba(224,180,90,.35); background:linear-gradient(180deg, rgba(70,56,32,.95), rgba(30,24,14,.96)); }
+.pb-chip.on .pb-dot{ color:#8fe0a0; }
+.pb-chip.empty{ opacity:.66; border-style:dashed; }
+.pb-chip .pb-top{ display:flex; align-items:baseline; gap:3px; min-width:0; line-height:1.05; }
+.pb-chip .pb-cls{ font-family:Galmuri11, sans-serif; font-weight:400; font-size:10px; color:#f4e2b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pb-chip .pb-lv{ font-family:Galmuri11, sans-serif; font-size:9px; color:#ffd166; white-space:nowrap; }
+.pb-chip .pb-dot{ margin-left:auto; font-size:8px; color:#6e6252; }
+.pb-chip .pb-hp{ display:block; height:4px; border-radius:2px; background:rgba(0,0,0,.5); border:1px solid #4a3c2a; overflow:hidden; }
+.pb-chip .pb-hp i{ display:block; height:100%; background:#7fd08a; }
+.pb-chip .pb-zone{ font-size:8.5px; line-height:1.1; color:#b8a888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pb-chip.active .pb-zone{ color:#ffe2a0; }
+
+.slot-top{ display:flex; justify-content:flex-end; font-family:Galmuri11, sans-serif; font-size:11.5px; color:#ffd166; margin-bottom:4px; }
+.slot-help{ margin-bottom:6px; }
+.slot-list{ display:flex; flex-direction:column; gap:8px; }
+.slot-card{ display:flex; flex-direction:column; gap:5px; padding:8px 9px; border:1px solid #4f4130; border-radius:10px; background:linear-gradient(180deg, rgba(42,35,26,.92), rgba(22,18,13,.94)); min-width:0; }
+.slot-card.active{ border-color:#e0b45a; box-shadow:inset 0 0 0 1px rgba(224,180,90,.28); }
+.slot-card.empty{ border-style:dashed; opacity:.92; }
+.slot-card-head{ display:flex; align-items:center; gap:5px; flex-wrap:wrap; min-width:0; }
+.slot-no{ font-family:Galmuri11, sans-serif; font-size:10px; color:#c9b58a; border:1px solid #6f5a36; border-radius:4px; padding:1px 4px; }
+.slot-cls{ font-family:Galmuri11, sans-serif; font-weight:400; font-size:12.5px; color:#f4e2b8; }
+.slot-nick{ font-size:11px; color:#cfc2a4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; }
+.slot-badge{ font-family:Galmuri11, sans-serif; font-size:9px; line-height:1; padding:2px 5px; border-radius:4px; border:1px solid #6f5a36; white-space:nowrap; }
+.slot-badge.main{ color:#1d1608; background:#e8c060; border-color:#ffe7a8; }
+.slot-badge.on{ color:#c8f0d0; border-color:#5f9a70; background:rgba(60,110,75,.3); }
+.slot-badge.off{ color:#b0a48c; border-color:#5a4c38; background:rgba(60,50,40,.3); }
+.slot-hp-row{ display:flex; align-items:center; gap:5px; }
+.slot-hp-lbl{ flex:0 0 30px; font-family:Galmuri11, sans-serif; font-size:9px; color:#b8a888; }
+.slot-hp{ flex:1 1 auto; height:7px; border-radius:4px; background:rgba(0,0,0,.55); border:1px solid #4a3c2a; overflow:hidden; }
+.slot-hp i{ display:block; height:100%; background:#7fd08a; }
+.slot-hp.xp i{ background:#7aa8f0; }
+.slot-hp-num{ flex:0 0 42px; text-align:right; font-family:Galmuri11, sans-serif; font-size:9.5px; color:#d8ccb0; }
+.slot-zline{ display:flex; justify-content:space-between; gap:6px; font-size:11px; color:#cfc2a4; }
+.slot-tf{ color:#e8a8d0; }
+.slot-gains{ display:flex; flex-direction:column; gap:1px; font-size:10.5px; color:#c8d8c0; line-height:1.35; }
+.slot-rate{ color:#9fc0e0; }
+.slot-btns{ display:flex; gap:5px; flex-wrap:wrap; }
+.slot-btns .btn{ flex:1 1 auto; min-height:36px; padding:5px 8px; font-size:11px; touch-action:manipulation; white-space:nowrap; }
+.slot-btns .btn.on{ border-color:#7fd08a; color:#eaffef; background:linear-gradient(180deg,#2f4a38,#17251d); }
+.slot-create-btn{ width:100%; min-height:40px; touch-action:manipulation; }
+.slot-zone-box, .slot-create-box{ display:flex; flex-direction:column; gap:6px; padding:7px 8px; border:1px solid #5a6a86; border-radius:9px; background:rgba(16,22,34,.45); }
+.slot-zone-title{ font-family:Galmuri11, sans-serif; font-size:11px; color:#cfe0ff; }
+.slot-zone-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:4px; }
+.slot-zone-chip{ min-height:34px; padding:3px 4px; font-size:10px; border-radius:6px; border:1px solid #5a6a86; background:rgba(30,38,54,.7); color:#d8e4f8; touch-action:manipulation; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot-zone-chip.cur{ border-color:#ffe7a8; color:#1d1608; background:#e8c060; }
+.slot-zone-note{ font-size:10.5px; color:#a8b8cc; line-height:1.35; }
+.slot-class-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:4px; }
+.slot-class-chip{ min-height:36px; padding:4px 4px; font-size:11px; border-radius:6px; border:1px solid #6f5a36; background:rgba(46,38,29,.8); color:#e8d8b4; touch-action:manipulation; }
+.slot-class-chip.cur{ border-color:#ffe7a8; color:#1d1608; background:#e8c060; }
+.slot-name-row{ display:flex; }
+.slot-name-in{ width:100%; min-height:38px; padding:6px 9px; font-size:12.5px; border-radius:7px; border:1px solid #6f5a36; background:rgba(12,10,8,.6); color:#f4e8cc; }
+.slot-create-box .detail-actions{ margin-top:0; }
+@media (max-width:360px){
+  .pb-chip .pb-zone{ display:none; }
+  .pb-chip{ min-height:30px; }
+}
+.slot-offline-box{ margin-top:8px; }
+.slot-offline-list{ display:flex; flex-direction:column; gap:6px; }
+.slot-offline-row{ padding:6px 8px; border:1px solid #5a4a6a; border-radius:8px; background:rgba(20,16,28,.5); font-size:11.5px; line-height:1.45; color:#e0d8f0; }
+.slot-offline-title b{ color:#ffe27a; font-family:Galmuri11, sans-serif; font-weight:400; font-size:12px; }
+.slot-offline-line{ color:#cfc6b4; }

@@ -16,7 +16,8 @@ const KEYS = {
   bossKills: 'dark_ruin_rpg_boss_kills', bestZone: 'dark_ruin_rpg_best_zone',
   sound: 'dark_ruin_rpg_sound', kills: 'dark_ruin_rpg_kills',
   autoOn: 'dark_ruin_rpg_auto_on', offlineTs: 'dark_ruin_rpg_offline_ts', offlineZone: 'dark_ruin_rpg_offline_zone',
-  dolls: 'dark_ruin_rpg_dolls', powerSave: 'dark_ruin_rpg_power_save', autoSell: 'dark_ruin_rpg_auto_sell'
+  dolls: 'dark_ruin_rpg_dolls', powerSave: 'dark_ruin_rpg_power_save', autoSell: 'dark_ruin_rpg_auto_sell',
+  transform: 'dark_ruin_rpg_transform'
 };
 
 /* ---------- 도트 스프라이트 (문자열 맵 → 팔레트) ---------- */
@@ -349,6 +350,40 @@ const SPRITES = {
       '.oGvVVVVVVvGo.','..oVVvVVvVVo..','..oVVGGGGVVo..','..oVVvVVvVVo..','...oVVVVVVo...',
       '...oVVooVVo...','...oVVooVVo...','..oVVo..oVVo..','..oGGo..oGGo..','..ooo....ooo..'
     ]
+  }
+,
+  /* ---------- 변신 상위 8단계 도트 스프라이트 (Lv.80~300) ---------- */
+  tfrostknight: {
+    pal: { o:'#09121e', A:'#3f6490', a:'#233c58', h:'#cfeaff', k:'#7fe8ff', G:'#e8f6ff', g:'#6d94b8', R:'#2a6fb0', H:'#f2fbff' },
+    rows: ['H...oooo...H','ooAoAAAAoAoo','.oAAAAAAAAo.','..oAkkkkAo..','..oAaAAaAo..','..ooAAAAoo..','.oAAaGGaAAo.','.oAaaGGaaAo.','.oAaaaaaaAo.','..oAaaaaAo..','..oaAAAAao..','..oaaaaaao..','..oAA..AAo..','..oaa..aao..','..oAA..AAo..','..oaa..aao..','..ooo..ooo..']
+  },
+  tstormarcher: {
+    pal: { o:'#0a1416', D:'#1f5566', d:'#12323e', K:'#3f9ab0', k:'#fff27a', G:'#8a6a30', g:'#5a4a20' },
+    rows: ['.....oo.....','....oDDo....','...oDDDDo...','..oDDDDDDo..','..oDkDDkDo..','..oDDddDDo..','...oDddDo...','..ooDDDDoo..','.oDKDDDDKDo.','.oDgDDDDgDo.','.oDgDDDDgDo.','..oDDDDDDo..','..oDDddDDo..','..oDD..DDo..','..odD..Ddo..','..oDD..DDo..','..ooo..ooo..']
+  },
+  tbloodmage: {
+    pal: { o:'#150810', P:'#7a1c2e', p:'#45101e', V:'#ff4a5e', k:'#ffe0d0', G:'#d8b05a', g:'#7a5a30', d:'#2a0c14' },
+    rows: ['.....oo.....','....oPPo....','...oPPPPo...','..oPPPPPPo..','..oPddddPo..','..oPdkkdPo..','...oPddPo...','..oPVVVVPo..','.oPPGggGPPo.','.oPpPPPPpPo.','.oPpPVVPpPo.','.oPpPPPPpPo.','.oPppPPppPo.','.oPppppppPo.','..oPppppPo..','..oPp..pPo..','..ooo..ooo..']
+  },
+  tdragonknight: {
+    pal: { o:'#150a08', A:'#5a3a3a', a:'#33211f', h:'#d8c8c0', k:'#ffb84a', G:'#e6b455', g:'#8a6a30', R:'#c23a24', r:'#7a1e12', H:'#ffe9c0' },
+    rows: ['H.o......o.H','..oHo..oHo..','..oRRRRRRo..','..oAkkkkAo..','..oAaAAaAo..','...oAAAAo...','.oAAGggGAAo.','oAARRRRRRAAo','oAaRRGGRRaAo','oAaRRRRRRaAo','.oAARRRRAAo.','..oRRrrRRo..','..oAA..AAo..','..oaa..aao..','..oAA..AAo..','..ooo..ooo..']
+  },
+  tabysslord: {
+    pal: { o:'#08060e', h:'#c9bfe6', s:'#b9a0d0', k:'#ff4f6a', B:'#3a2a6a', b:'#221844', G:'#e6c05a', g:'#8a6a30', R:'#7a2a5a', Y:'#f0d8ff' },
+    rows: ['.Y.Y.YY.Y.Y.','Y..Y....Y..Y','....oooo....','...oGGGGo...','..oGhhhhGo..','..oGskssGo..','..oGssssGo..','...oGssGo...','.oRBBGGBBo..','oRBBGggGBBo.','oRBbBGGbBbo.','oRBbBBBBbbo.','.oRBBbbBBo..','..oBBBBBBo..','..oBB..BBo..','..obb..bbo..','..oBB..BBo..','..ooo..ooo..']
+  },
+  tskyguardian: {
+    pal: { o:'#0a1220', V:'#d8e6f6', v:'#9db6d4', G:'#e8c96a', g:'#8a6a30', Y:'#8fe6ff', y:'#ffffff', W:'#bfe0ff' },
+    rows: ['......YYYYYY......','.....y.oooo.y.....','....yYoGGGGoYy....','....oGGGGGGGGo....','.....oVVVVVVo.....','W...oVVyVVyVVo...W','WW..oVVvvvvVVo..WW','WW...oVVVVVVo...WW','WW.oGGVVVVVVGGo.WW','WW.oGvVVYYVVvGo.WW','WW.oGvVVYYVVvGo.WW','W..oGvVVVVVVvGo..W','W...oVVvVVvVVo...W','....oVVGGGGVVo....','....oVVvVVvVVo....','.....oVVVVVVo.....','.....oVVooVVo.....','.....oVVooVVo.....','....oVVo..oVVo....','....oGGo..oGGo....','....ooo....ooo....']
+  },
+  tchaosking: {
+    pal: { o:'#0d0609', A:'#6a1c34', a:'#3a0e1e', k:'#ff3a6a', g:'#e0b050' },
+    rows: ['..oo..........oo..','.oAAo........oAAo.','..oAAo.oooo.oAAo..','...oAoAAAAAAoAo...','...oAAAAAAAAAAo...','..oAAkkAAAAkkAAo..','..oAAAAAAAAAAAAo..','..oAAggggggggAAo..','...oAAAAAAAAAAo...','.oAAAoAAAAAAoAAAo.','.oAAAoAAggAAoAAAo.','.oAAAoAAggAAoAAAo.','.oAAAoAAAAAAoAAAo.','..oAAoAAAAAAoAAo..','..oAAoAgAAgAoAAo..','...ooAAggggAAoo...','....oAAAAAAAAo....','....oAAooooAAo....','....oAAo..oAAo....','....oAAo..oAAo....','....oAAo..oAAo....','....oAAo..oAAo....','...oAAAo..oAAAo...','...ooooo..ooooo...']
+  },
+  truingod: {
+    pal: { o:'#120a1e', V:'#8a6ad8', v:'#5a3f96', G:'#ffdf7a', g:'#b08a3a', Y:'#fff6d8', y:'#ffe9a8', H:'#ffe27a' },
+    rows: ['.......HHHH.......','.....y.oooo.y.....','....yYoGGGGoYy....','....oGGGGGGGGo....','.....oVVVVVVo.....','G...oVVyVVyVVo...G','GG..oVVvvvvVVo..GG','GG...oVVVVVVo...GG','GG.oGGVVVVVVGGo.GG','GG.oGvVVYYVVvGo.GG','GG.oGvVVYYVVvGo.GG','GG.oGvVVVVVVvGo.GG','G...oVVvVVvVVo...G','Y...oVVGGGGVVo...Y','....oVVvVVvVVo....','.....oVVVVVVo.....','.....oVVooVVo.....','.....oVVooVVo.....','....oVVo..oVVo....','....oGGo..oGGo....','....ooo....ooo....']
   }
 };
 
@@ -736,63 +771,128 @@ const SCROLLS = {
   armor: { name: '방어구 강화 주문서', short: '방어서', w: 1.5, color: '#8fb0c9', desc: '대장장이에게 방어구 강화에 사용' },
   teleport: { name: '순간이동 주문서', short: '순간이', w: 1, color: '#8a7fd0', desc: '같은 지역의 무작위 장소로 워프' },
   return: { name: '귀환 주문서', short: '귀환', w: 1, color: '#6fa8e8', desc: '회색 마을로 즉시 귀환' },
-  transform: { name: '변신 주문서', short: '변신', w: 2, color: '#c06a8a', desc: '1시간(60분)간 원하는 모습으로 변신 (10레벨마다 새 변신 해금)' }
+  transform: { name: '변신 주문서', short: '변신', w: 2, color: '#c06a8a', desc: '1시간(60분)간 원하는 모습으로 변신 (Lv.1~300, 변신 15단계 해금)' }
 };
 
-/* ---------- 변신 7단계 (10레벨마다 해금 · 지속 1시간 3600초) ---------- */
+/* ---------- 변신 15단계 (Lv.1~300 · 지속 1시간 3600초) ---------- */
 const TRANSFORM_DUR = 3600;
+const TRANSFORM_TIERS = {
+  normal: { name: '일반', color: '#d8cdb8' },
+  advanced: { name: '고급', color: '#7db4e8' },
+  hero: { name: '영웅', color: '#c084fc' },
+  legend: { name: '전설', color: '#fbbf24' },
+  myth: { name: '신화', color: '#fb7185' }
+};
 const TRANSFORMS = {
   skeleton: {
-    key: 'skeleton', name: '해골 병사', lv: 1, sprite: 'tskeleton', weaponKind: 'knight',
+    key: 'skeleton', name: '해골 병사', lv: 1, tier: 'normal', sprite: 'tskeleton', weaponKind: 'knight',
     atkSpd: 1.12, moveSpd: 1.06, atkPct: 0.06, def: 1, crit: 0, mpReg: 0,
     aura: 'rgba(190,220,250,0.16)', aura2: 'rgba(150,190,230,0.42)', ring: 'rgba(190,220,250,0.75)',
     floatColor: '#cfe4ff',
     desc: '뼈갑옷의 병사 — 공격속도·이동속도 소폭 증가'
   },
   orc: {
-    key: 'orc', name: '오크 투사', lv: 10, sprite: 'torc', weaponKind: 'knight',
+    key: 'orc', name: '오크 투사', lv: 10, tier: 'normal', sprite: 'torc', weaponKind: 'knight',
     atkSpd: 1.18, moveSpd: 1.08, atkPct: 0.20, def: 4, crit: 0.02, mpReg: 0,
     aura: 'rgba(230,90,60,0.16)', aura2: 'rgba(200,70,45,0.42)', ring: 'rgba(240,110,80,0.75)',
     floatColor: '#ffb49a',
     desc: '근접 공격력·공격속도 상승 — 붉은 전투 도색의 묵직한 체형'
   },
   darkarcher: {
-    key: 'darkarcher', name: '암흑 궁수', lv: 20, sprite: 'tdarkarcher', weaponKind: 'elf',
+    key: 'darkarcher', name: '암흑 궁수', lv: 20, tier: 'advanced', sprite: 'tdarkarcher', weaponKind: 'elf',
     atkSpd: 1.24, moveSpd: 1.18, atkPct: 0.12, def: 3, crit: 0.08, mpReg: 1,
     aura: 'rgba(120,90,190,0.16)', aura2: 'rgba(140,90,210,0.40)', ring: 'rgba(170,120,240,0.75)',
     floatColor: '#d8b8ff',
     desc: '원거리 사격 — 이동속도·공격속도·치명타 상승, 후드와 활의 그림자'
   },
   darkknight: {
-    key: 'darkknight', name: '흑기사', lv: 30, sprite: 'tdarkknight', weaponKind: 'knight',
+    key: 'darkknight', name: '흑기사', lv: 30, tier: 'advanced', sprite: 'tdarkknight', weaponKind: 'knight',
     atkSpd: 1.22, moveSpd: 1.12, atkPct: 0.18, def: 14, crit: 0.04, mpReg: 0,
     aura: 'rgba(150,40,50,0.18)', aura2: 'rgba(140,30,45,0.45)', ring: 'rgba(220,90,90,0.75)',
     floatColor: '#ffb0a0',
     desc: '어두운 갑주 — 방어력(AC)·공격속도·이동속도 상승'
   },
   darkmage: {
-    key: 'darkmage', name: '타락 마도사', lv: 40, sprite: 'tdarkmage', weaponKind: 'mage',
+    key: 'darkmage', name: '타락 마도사', lv: 40, tier: 'advanced', sprite: 'tdarkmage', weaponKind: 'mage',
     atkSpd: 1.26, moveSpd: 1.10, atkPct: 0.24, def: 6, crit: 0.06, mpReg: 6, skillCost: 0.85,
     aura: 'rgba(150,80,220,0.18)', aura2: 'rgba(120,50,200,0.46)', ring: 'rgba(190,120,255,0.8)',
     floatColor: '#e0b0ff',
     desc: '보랏빛 로브와 지팡이 — 마법 공격력·MP 회복·공격속도 상승, 스킬 MP 소모 15% 감소'
   },
   flameknight: {
-    key: 'flameknight', name: '불꽃 기사', lv: 50, sprite: 'tflameknight', weaponKind: 'knight',
+    key: 'flameknight', name: '불꽃 기사', lv: 50, tier: 'hero', sprite: 'tflameknight', weaponKind: 'knight',
     atkSpd: 1.30, moveSpd: 1.16, atkPct: 0.32, def: 18, crit: 0.10, mpReg: 2,
     aura: 'rgba(255,120,40,0.20)', aura2: 'rgba(255,100,30,0.50)', ring: 'rgba(255,170,80,0.85)',
     floatColor: '#ffd08a',
     desc: '붉은 금빛 갑주와 화염 오라 — 공격력·공격속도·치명타·방어력 대폭 상승'
   },
   ruinlord: {
-    key: 'ruinlord', name: '성터의 지배자', lv: 60, sprite: 'truinlord', weaponKind: 'knight',
+    key: 'ruinlord', name: '성터의 지배자', lv: 60, tier: 'hero', sprite: 'truinlord', weaponKind: 'knight',
     atkSpd: 1.38, moveSpd: 1.24, atkPct: 0.45, def: 28, crit: 0.16, mpReg: 5, skillCost: 0.80,
     aura: 'rgba(170,100,255,0.22)', aura2: 'rgba(230,185,90,0.46)', ring: 'rgba(220,170,255,0.9)',
     floatColor: '#ffe9a8',
     desc: '보랏빛·금빛 최상급 오라 — 공속·이속·공격·AC·치명타 최강, 스킬 MP 소모 20% 감소'
+  },
+  /* ---------- Lv.60 이후 상위 변신 단계 (Lv.80~300) ---------- */
+  frostknight: {
+    key: 'frostknight', name: '서리 기사', lv: 80, tier: 'hero', sprite: 'tfrostknight', weaponKind: 'knight',
+    atkSpd: 1.40, moveSpd: 1.26, atkPct: 0.55, def: 36, crit: 0.18, mpReg: 6, skillCost: 0.78, hpPct: 0.05, mpPct: 0,
+    aura: 'rgba(120,190,255,0.20)', aura2: 'rgba(90,160,240,0.50)', ring: 'rgba(160,220,255,0.9)',
+    floatColor: '#cfeaff',
+    desc: '푸른 서리 갑주와 얼음 뿔 — 공격·방어·공속 상승, 스킬 MP 소모 22% 감소'
+  },
+  stormarcher: {
+    key: 'stormarcher', name: '폭풍 궁수', lv: 100, tier: 'hero', sprite: 'tstormarcher', weaponKind: 'elf',
+    atkSpd: 1.44, moveSpd: 1.30, atkPct: 0.62, def: 48, crit: 0.21, mpReg: 8, skillCost: 0.76, hpPct: 0.07, mpPct: 0.06,
+    aura: 'rgba(80,200,220,0.20)', aura2: 'rgba(120,230,250,0.45)', ring: 'rgba(120,230,250,0.9)',
+    floatColor: '#aef4ff',
+    desc: '뇌광이 감도는 청록 후드 — 높은 치명타·이동속도, 원거리 사격에 최적'
+  },
+  bloodmage: {
+    key: 'bloodmage', name: '혈염 마도사', lv: 130, tier: 'legend', sprite: 'tbloodmage', weaponKind: 'mage',
+    atkSpd: 1.48, moveSpd: 1.32, atkPct: 0.74, def: 62, crit: 0.23, mpReg: 14, skillCost: 0.72, hpPct: 0.10, mpPct: 0.12,
+    aura: 'rgba(220,50,80,0.22)', aura2: 'rgba(255,80,110,0.48)', ring: 'rgba(255,110,140,0.9)',
+    floatColor: '#ffb0c0',
+    desc: '핏빛 로브와 첨탑 모자 — 마법 공격력·MP 회복 대폭 상승, 스킬 MP 소모 28% 감소'
+  },
+  dragonknight: {
+    key: 'dragonknight', name: '용염 기사', lv: 160, tier: 'legend', sprite: 'tdragonknight', weaponKind: 'dragoon',
+    atkSpd: 1.52, moveSpd: 1.34, atkPct: 0.86, def: 80, crit: 0.25, mpReg: 16, skillCost: 0.68, hpPct: 0.13, mpPct: 0.12,
+    aura: 'rgba(255,110,50,0.22)', aura2: 'rgba(230,180,90,0.48)', ring: 'rgba(255,190,110,0.9)',
+    floatColor: '#ffd8a8',
+    desc: '붉은 용린 갑주와 긴 용뿔 — 공격·방어·치명타가 고르게 크게 오르는 전열 변신'
+  },
+  abysslord: {
+    key: 'abysslord', name: '심연 군주', lv: 200, tier: 'legend', sprite: 'tabysslord', weaponKind: 'lord',
+    atkSpd: 1.56, moveSpd: 1.36, atkPct: 1.00, def: 100, crit: 0.28, mpReg: 20, skillCost: 0.65, hpPct: 0.17, mpPct: 0.15,
+    aura: 'rgba(140,90,240,0.24)', aura2: 'rgba(230,190,90,0.44)', ring: 'rgba(200,150,255,0.95)',
+    floatColor: '#e8d4ff',
+    desc: '심연 보랏빛 왕관과 갑주 — Lv.200 전설 변신, 공격력 +100%·방어 +100'
+  },
+  skyguardian: {
+    key: 'skyguardian', name: '천공의 수호자', lv: 240, tier: 'myth', sprite: 'tskyguardian', weaponKind: 'mage',
+    atkSpd: 1.60, moveSpd: 1.38, atkPct: 1.12, def: 122, crit: 0.30, mpReg: 24, skillCost: 0.62, hpPct: 0.21, mpPct: 0.18,
+    aura: 'rgba(255,240,190,0.24)', aura2: 'rgba(140,220,255,0.44)', ring: 'rgba(255,244,200,0.95)',
+    floatColor: '#fff4d0',
+    desc: '은빛 날개와 하늘 후광 — 신화 등급, 공격·방어·HP·MP가 전방위로 상승'
+  },
+  chaosking: {
+    key: 'chaosking', name: '혼돈의 제왕', lv: 280, tier: 'myth', sprite: 'tchaosking', weaponKind: 'knight',
+    atkSpd: 1.63, moveSpd: 1.40, atkPct: 1.24, def: 140, crit: 0.32, mpReg: 26, skillCost: 0.60, hpPct: 0.25, mpPct: 0.22,
+    aura: 'rgba(200,30,80,0.24)', aura2: 'rgba(255,60,120,0.46)', ring: 'rgba(255,90,140,0.95)',
+    floatColor: '#ffc0d0',
+    desc: '검붉은 혼돈의 갑주와 뿔 — 신화 등급, 보스전에서도 밀리지 않는 공격력·치명타'
+  },
+  ruingod: {
+    key: 'ruingod', name: '성터의 신왕', lv: 300, tier: 'myth', sprite: 'truingod', weaponKind: 'lord',
+    atkSpd: 1.68, moveSpd: 1.44, atkPct: 1.40, def: 165, crit: 0.35, mpReg: 30, skillCost: 0.55, hpPct: 0.30, mpPct: 0.25,
+    aura: 'rgba(255,225,120,0.26)', aura2: 'rgba(190,130,255,0.46)', ring: 'rgba(255,235,150,1)',
+    floatColor: '#fff0b0',
+    desc: '황금 후광과 보랏빛 성광 — Lv.300 최종 변신, 공격력 +140%·스킬 MP 소모 45% 감소'
   }
 };
-const TRANSFORM_ORDER = ['skeleton', 'orc', 'darkarcher', 'darkknight', 'darkmage', 'flameknight', 'ruinlord'];
+const TRANSFORM_ORDER = ['skeleton', 'orc', 'darkarcher', 'darkknight', 'darkmage', 'flameknight', 'ruinlord',
+  'frostknight', 'stormarcher', 'bloodmage', 'dragonknight', 'abysslord', 'skyguardian', 'chaosking', 'ruingod'];
 function transformByKey(key) { return (typeof key === 'string' && key && TRANSFORMS[key]) ? TRANSFORMS[key] : null; }
 const QUICK_SLOTS = [
   { key: 'red', kind: 'potion' }, { key: 'orange', kind: 'potion' }, { key: 'blue', kind: 'potion' }, { key: 'haste', kind: 'potion' },

@@ -940,14 +940,14 @@ function drawPlayer(ctx, P, t) {
     ctx.translate(px, py - 18); ctx.rotate(prog * Math.PI * 2); ctx.translate(-px, -(py - 18));
   }
   if (P.hurtFlash > 0) ctx.filter = 'brightness(2.6) saturate(0.5)';
-  // 변신 오라 (7단계별 색·기운이 구분된다)
+  // 변신 오라 (15단계별 색·기운이 구분된다)
   if (transformed) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const pulse = 1 + Math.sin(t * 6) * 0.06;
     ell(ctx, px, py - 3, 19 * pulse, 9 * pulse, tf.aura2 || tf.aura || 'rgba(170,90,140,0.20)');
     ell(ctx, px, py - 22, 24 * pulse, 30 * pulse, tf.aura || 'rgba(120,60,90,0.20)');
     ell(ctx, px, py - 22, 13, 20, tf.aura2 || tf.aura || 'rgba(170,80,80,0.16)');
-    if (tf.key === 'flameknight' || tf.key === 'ruinlord' || tf.key === 'darkmage' || tf.key === 'darkknight') {
+    if (tf.key === 'flameknight' || tf.key === 'ruinlord' || tf.key === 'darkmage' || tf.key === 'darkknight' || tf.lv >= 80) {
       ctx.fillStyle = tf.floatColor || '#ffd08a';
       for (let i = 0; i < 4; i++) {
         const ph = ((t * 0.9 + i * 0.25) % 1);

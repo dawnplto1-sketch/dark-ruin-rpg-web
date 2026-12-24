@@ -103,6 +103,7 @@
         <button id="btnRegion" class="hud-btn region-btn" type="button">지역 이동</button>
         <button id="btnAuto" class="hud-btn auto-btn" type="button" aria-pressed="false" title="자동 사냥 켜기/끄기 (T)"><span class="auto-dot" aria-hidden="true"></span><span id="autoBtnTxt">자동 OFF</span></button>
         <button id="btnAutoSell" class="hud-btn auto-sell-btn" type="button" aria-pressed="false" title="자동 팔기 꺼짐 — 눌러서 설정"><span class="asb-top">자동팔기</span><span id="autoSellBtnTxt" class="asb-val">꺼짐</span></button>
+        <button id="btnSlots" class="hud-btn party-btn" type="button" title="다캐릭터 슬롯 · 동시 육성"><span class="pb-top-lbl">다캐릭</span><span id="slotCountTxt" class="pb-cnt">1/4</span></button>
         <button id="btnNewGame" class="hud-btn new-game-btn" type="button">새 게임</button>
       </div>
     </div>
@@ -153,6 +154,7 @@
 
     <!-- 하단 클래식 석재/금속 프레임 HUD -->
     <div id="classicHud">
+      <div id="partyBar" class="party-bar" role="group" aria-label="다캐릭터 슬롯"></div>
       <div class="ch-gauges">
         <div class="ch-vital"><span class="lbl hp">HP</span><div class="gauge"><i id="hpFill"></i></div><span class="num" id="hpTxt">150/150</span></div>
         <div class="ch-vital"><span class="lbl mp">MP</span><div class="gauge"><i id="mpFill"></i></div><span class="num" id="mpTxt">40/40</span></div>
@@ -216,6 +218,7 @@
 <script src="render.js"></script>
 <script src="online.js"></script>
 <script src="game.js"></script>
+<script src="slots.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

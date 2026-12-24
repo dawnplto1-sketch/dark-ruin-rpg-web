@@ -55,7 +55,9 @@ function itemName(item) {
   const b = ITEM_BASE[item.base];
   return b.name + (item.enh > 0 ? ' +' + item.enh : '');
 }
-/* ---------- 변신 헬퍼 (10레벨마다 해금 · 7단계) ---------- */
+/* ---------- 변신 헬퍼 (Lv.1~300 · 15단계 해금, 지속 1시간) ---------- */
+let tfApplyLockUntil = 0;   // 변신 적용 중복 방지 — 연타·유령 클릭에도 주문서는 정확히 1장만 소비된다
+function tfNowMs() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
 function activeTransform() {
   if (typeof P === 'undefined' || !P || !P.buffs || !(P.buffs.transform > 0)) return null;
   return (typeof TRANSFORMS !== 'undefined' && P.transformKey && TRANSFORMS[P.transformKey]) ? TRANSFORMS[P.transformKey] : null;
@@ -65,12 +67,18 @@ function unlockedTransformCount(lv) {
   for (const k of TRANSFORM_ORDER) if (TRANSFORMS[k].lv <= lv) n++;
   return n;
 }
+function nextTransformOf(lv) {
+  for (const k of TRANSFORM_ORDER) { const tf = TRANSFORMS[k]; if (tf.lv > lv) return tf; }
+  return null;
+}
 function applyTransform(key) {
   if (P.dead) return { ok: false, reason: 'dead' };
   const tf = TRANSFORMS[key];
   if (!tf) return { ok: false, reason: 'unknown' };
+  if (tfNowMs() < tfApplyLockUntil) return { ok: false, reason: 'busy' };
   if (S.level < tf.lv) return { ok: false, reason: 'locked' };
   if ((S.scrolls.transform || 0) <= 0) { sfx('deny'); return { ok: false, reason: 'no_scroll' }; }
+  tfApplyLockUntil = tfNowMs() + 450;
   S.scrolls.transform--;
   P.transformKey = key;
   P.buffs.transform = TRANSFORM_DUR;
@@ -193,15 +201,30 @@ function sfx(name) {
 function vib(pattern) { try { if (navigator && typeof navigator.vibrate === 'function' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(pattern); } catch (e) { } }
 
 /* ---------- 저장 / 로드 (항목별 분리 키, 로드 시 기존 값 덮어쓰지 않음) ---------- */
-function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { } }
+/* 다캐릭터 슬롯: 슬롯 1은 기존 키(dark_ruin_rpg_*)를 그대로 쓰고, 슬롯 2~4는 같은 이름 앞에
+   dark_ruin_rpg_s2_ / s3_ / s4_ 를 붙여 완전히 독립 저장한다. (기존 저장값 무손실 마이그레이션 없음) */
+const SLOT_MAX = 4;
+const SLOTS_META_KEY = 'dark_ruin_rpg_slots';
+let activeSlot = 1;
+function isSlotMetaKey(k) { return k === SLOTS_META_KEY || /^dark_ruin_rpg_s[1-9]_/.test(String(k)); }
+function slotKey(k, n) {
+  const id = (n == null) ? activeSlot : n;
+  if (id === 1 || id > SLOT_MAX || isSlotMetaKey(k)) return k;
+  if (typeof k === 'string' && k.indexOf('dark_ruin_rpg_') === 0) return 'dark_ruin_rpg_s' + id + '_' + k.slice('dark_ruin_rpg_'.length);
+  return k;
+}
+function lsGetRaw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSetRaw(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { } }
+function lsGet(k) { return lsGetRaw(slotKey(k)); }
+function lsSet(k, v) { lsSetRaw(slotKey(k), v); }
 /* 마지막으로 저장한 값과 같으면 localStorage 쓰기를 건너뛴다.
    (가방이 커져도 매번 같은 inventory JSON을 통째로 다시 쓰지 않도록) */
 const SAVE_MIRROR = {};
 function lsSetDiff(k, v) {
   v = String(v);
-  if (SAVE_MIRROR[k] === v) return;
-  try { localStorage.setItem(k, v); SAVE_MIRROR[k] = v; } catch (e) { }
+  const kk = slotKey(k);
+  if (SAVE_MIRROR[kk] === v) return;
+  try { localStorage.setItem(kk, v); SAVE_MIRROR[kk] = v; } catch (e) { }
 }
 /* 가방(수천 개·수백 KB)은 자주 쓰지 않도록 별도로 최소 간격을 둔다.
    saveAll(true)/saveAll()는 즉시, saveAllSoon()의 자동 저장은 4초에 한 번만 inventory를 쓴다. */
@@ -209,14 +232,15 @@ let invWriteTimer = null, invLastWrite = 0;
 function writeInventory(force) {
   let js;
   try { js = JSON.stringify(S.inventory); } catch (e) { return; }
-  if (SAVE_MIRROR[KEYS.inventory] === js) return;
+  const kk = slotKey(KEYS.inventory);
+  if (SAVE_MIRROR[kk] === js) return;
   const gap = Date.now() - invLastWrite;
   if (!force && invLastWrite > 0 && gap < 4000) {
     if (!invWriteTimer) invWriteTimer = setTimeout(() => { invWriteTimer = null; try { writeInventory(true); } catch (e) { } }, 4000 - gap);
     return;
   }
   if (invWriteTimer) { clearTimeout(invWriteTimer); invWriteTimer = null; }
-  try { localStorage.setItem(KEYS.inventory, js); SAVE_MIRROR[KEYS.inventory] = js; invLastWrite = Date.now(); } catch (e) { }
+  try { localStorage.setItem(kk, js); SAVE_MIRROR[kk] = js; invLastWrite = Date.now(); } catch (e) { }
 }
 function saveAll(force) {
   if (!S.cls) return;
@@ -232,6 +256,9 @@ function saveAll(force) {
   lsSetDiff(KEYS.powerSave, S.powerSave ? '1' : '0');
   lsSetDiff(KEYS.autoSell, normalizeAutoSellMode(S.autoSell));
   if (S.dolls) { try { lsSetDiff(KEYS.dolls, JSON.stringify(S.dolls)); } catch (e) { } }
+  // 변신 상태(모습 + 남은 시간)도 슬롯별로 저장해 슬롯을 전환해도 이어진다
+  lsSetDiff(KEYS.transform, (P && P.buffs && P.buffs.transform > 1 && P.transformKey && TRANSFORMS[P.transformKey]) ? JSON.stringify({ key: P.transformKey, remain: Math.round(P.buffs.transform) }) : '');
+  if (typeof syncActiveSlotMeta === 'function') { try { syncActiveSlotMeta(); } catch (e) { } }
   if (typeof saveAutoState === 'function') { try { saveAutoState(false); } catch (e) { } }
 }
 function numOr(v, d) { const n = parseFloat(v); return isFinite(n) ? n : d; }
@@ -282,13 +309,18 @@ function loadAll() {
   const inv = jsonOr(invRaw, []);
   S.inventory = Array.isArray(inv) ? inv.filter(it => it && ITEM_BASE[it.base]) : [];
   // 저장된 inventory 원문과 같으면 다음 saveAll에서 다시 쓰지 않도록 미러를 맞춰 둔다 (대용량 가방 부팅 쓰기 절약)
-  if (S.inventory.length && invRaw && S.inventory.length === inv.length) SAVE_MIRROR[KEYS.inventory] = invRaw;
+  if (S.inventory.length && invRaw && S.inventory.length === inv.length) SAVE_MIRROR[slotKey(KEYS.inventory)] = invRaw;
   // 새 아이템 uid가 기존 저장 아이템과 겹치지 않도록 최대 uid 다음부터 채번
   let maxUid = uidSeq - 1;
   for (const sl of EQUIP_SLOTS) if (S[sl.key] && S[sl.key].uid > maxUid) maxUid = S[sl.key].uid;
   for (const it of S.inventory) if (it.uid > maxUid) maxUid = it.uid;
   uidSeq = maxUid + 1;
   P.cls = cls;
+  // 슬롯별 변신 상태 복원 (저장된 적이 없으면 변신 없음)
+  const tfRaw = jsonOr(lsGet(KEYS.transform), null);
+  if (tfRaw && tfRaw.key && TRANSFORMS[tfRaw.key] && numOr(tfRaw.remain, 0) > 1) {
+    P.transformKey = tfRaw.key; P.buffs.transform = Math.min(TRANSFORM_DUR, numOr(tfRaw.remain, 0));
+  } else { P.transformKey = null; P.buffs.transform = 0; }
   // 만렙 확장(300): 예전 만렙 60·200에서 멈춰 쌓여 있던 경험치도 이어서 반영한다.
   let lvUps = 0;
   while (S.exp >= expNeed(S.level) && S.level < MAX_LEVEL) { S.exp -= expNeed(S.level); S.level++; S.statPoints++; lvUps++; }
@@ -338,17 +370,17 @@ function recalc() {
     STR: st.STR + eb.str + wStat('str'), DEX: st.DEX + eb.dex + wStat('dex'), CON: st.CON + eb.con + wStat('con'),
     INT: st.INT + eb.int + wStat('int'), WIS: st.WIS + eb.wis + wStat('wis'), CHA: st.CHA + eb.cha + wStat('cha')
   };
+  const tf = activeTransform();
   const d = {};
-  d.maxHp = Math.round(50 + est.CON * 6 + c.hpG * (lv - 1) + eb.hp + wStat('hp') + rb.hp);
-  d.maxMp = Math.round(20 + (est.INT + est.WIS) * 3 + c.mpG * (lv - 1) + wMp + eb.mp + rb.mp);
+  d.maxHp = Math.round((50 + est.CON * 6 + c.hpG * (lv - 1) + eb.hp + wStat('hp') + rb.hp) * (1 + (tf && tf.hpPct ? tf.hpPct : 0)));
+  d.maxMp = Math.round((20 + (est.INT + est.WIS) * 3 + c.mpG * (lv - 1) + wMp + eb.mp + rb.mp) * (1 + (tf && tf.mpPct ? tf.mpPct : 0)));
   let atkRaw = 4 + c.atkG * (lv - 1) + wAtk + eb.atk + rb.atk;
   if (S.cls === 'knight') atkRaw += est.STR * 0.6 + est.DEX * 0.15;
   else if (S.cls === 'elf' || S.cls === 'darkelf') atkRaw += est.DEX * 0.6 + est.STR * 0.15;
   else if (S.cls === 'lord') atkRaw += est.STR * 0.5 + est.CHA * 0.35;
   else if (S.cls === 'dragoon') atkRaw += est.STR * 0.7 + est.CON * 0.12;
   else atkRaw += est.INT * 0.65 + est.WIS * 0.15;
-  // 변신 보너스 (활성 변신이 있을 때만 — 공격력·방어(AC)·치명타·MP 회복에 반영)
-  const tf = activeTransform();
+  // 변신 보너스 (활성 변신이 있을 때만 — HP·MP·공격력·방어(AC)·치명타·MP 회복에 반영)
   if (tf && tf.atkPct) atkRaw *= (1 + tf.atkPct);
   if (P && P.buffs && P.buffs.command > 0) atkRaw *= 1.15;
   d.atk = Math.round(atkRaw * 10) / 10;
@@ -1286,6 +1318,7 @@ function saveAutoState(forceTs) {
     const hidden = (typeof document !== 'undefined' && document.visibilityState === 'hidden');
     if (forceTs || !hidden) lsSet(KEYS.offlineTs, Date.now());
   }
+  if (typeof syncActiveSlotMeta === 'function') { try { syncActiveSlotMeta(); } catch (e) { } }
 }
 function offlineReadPending() {
   return {
@@ -1519,12 +1552,16 @@ function offlineBindEvents() {
   if (offlineEventsBound) return;
   offlineEventsBound = true;
   const flush = () => { try { saveAutoState(true); } catch (e) { } };
-  const flushAll = () => { try { flush(); flushSaveSoon(); } catch (e) { } };
+  const flushAll = () => { try { flush(); flushSaveSoon(); } catch (e) { } try { if (typeof flushSlotsOnHide === 'function') flushSlotsOnHide(); } catch (e) { } };
   window.addEventListener('pagehide', flushAll);
   window.addEventListener('beforeunload', flushAll);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { flush(); flushAll(); return; }
-    try { offlineResumeFromBackground(); } catch (e) { }
+    if (document.visibilityState === 'hidden') { try { if (typeof flushSlotsOnHide === 'function') flushSlotsOnHide(); } catch (e) { } flush(); flushAll(); return; }
+    // 화면 복귀: 동시 육성 중이던 다른 슬롯 정산 → 활성 슬롯 오프라인 정산
+    try { if (typeof slotOnResume === 'function') slotOnResume(); } catch (e) { }
+    let ores = null;
+    try { ores = offlineResumeFromBackground(); } catch (e) { }
+    if (!ores && typeof slotShowPendingOffline === 'function') { try { slotShowPendingOffline(); } catch (e) { } }
   });
   setInterval(() => { if (running && S.cls) { try { saveAutoState(false); } catch (e) { } } }, 15000);
 }
@@ -1637,7 +1674,7 @@ function pickBaseByRar(kind, rar) {
   }
   return randomPick(all);
 }
-function rollEquip(kindPref, rarPref) {
+function rollEquip(kindPref, rarPref, clsOverride) {
   let rar = rarPref;
   if (!rar) { const r = Math.random(); rar = r < 0.06 ? 'rare' : r < 0.34 ? 'advanced' : 'normal'; }
   let kind = kindPref;
@@ -1646,8 +1683,10 @@ function rollEquip(kindPref, rarPref) {
     kind = r < 0.22 ? 'weapon' : r < 0.44 ? 'armor' : r < 0.55 ? 'shirt' : r < 0.66 ? 'gloves' : r < 0.77 ? 'cloak' : r < 0.91 ? 'ring' : 'amulet';
   }
   if (kind === 'weapon') {
-    let cls = S.cls;
-    if (Math.random() < 0.22) { const others = CLASS_IDS.filter(c => c !== S.cls); cls = others[Math.floor(Math.random() * others.length)]; }
+    // clsOverride: 백그라운드 부캐릭터 드롭을 만들 때 활성 캐릭터가 아닌 그 슬롯의 직업을 기준으로 한다
+    const myCls = clsOverride || S.cls;
+    let cls = myCls;
+    if (Math.random() < 0.22) { const others = CLASS_IDS.filter(c => c !== myCls); cls = others[Math.floor(Math.random() * others.length)]; }
     const wpool = WEAPON_BASES[cls] || WEAPON_BASES.knight;
     let idx = RARITY_ORDER.indexOf(rar);
     if (idx < 0) idx = 0;
@@ -2888,6 +2927,7 @@ function update(dt) {
         P.transformKey = null;
         recalc(); clampVitals();
         addLog(`${tname} 변신의 효과가 사라졌습니다.`, '#b8a890');
+        if (typeof saveAllSoon === 'function') { try { saveAllSoon(); } catch (e) { } }
         if (typeof pushPresence === 'function') { try { pushPresence(); } catch (e) { } }
       } else if (k === 'command') {
         recalc(); clampVitals();
@@ -3123,7 +3163,16 @@ function setupInput() {
   }
   // 퀵슬롯
   document.querySelectorAll('.qslot').forEach((el) => {
-    el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); audioInit(); useQuick(parseInt(el.dataset.q, 10)); });
+    const qi = parseInt(el.dataset.q, 10);
+    const q = (typeof QUICK_SLOTS !== 'undefined') ? QUICK_SLOTS[qi] : null;
+    if (q && q.kind === 'scroll' && q.key === 'transform') {
+      // 변신 주문서는 선택 모달을 여는 버튼이므로 pointerdown이 아니라 click에서 한 번만 연다.
+      // (pointerdown에서 모달을 열면 같은 탭의 뒤따르는 click이 방금 열린 모달의 변신 카드에 떨어져
+      //  한 번 눌렀는데 주문서가 소비되고 변신이 적용되는 중복 반응이 일어난다.)
+      el.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); audioInit(); useQuick(qi); });
+    } else {
+      el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); audioInit(); useQuick(qi); });
+    }
   });
   // 키보드
   window.addEventListener('keydown', (ev) => {
@@ -3173,10 +3222,14 @@ function startNewGame(clsId) {
   recalc();
   P.hp = ST.maxHp; P.mp = ST.maxMp;
   saveAll();
+  try { if (typeof resetActiveSlotAfterNewGame === 'function') resetActiveSlotAfterNewGame(); } catch (e) { }
 }
 function continueGame() {
   if (!S.cls) return false;
-  P.cls = S.cls; P.buffs = { haste: 0, transform: 0, moveHaste: 0, atkHaste: 0, command: 0 }; P.transformKey = null; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
+  // loadAll에서 복원한 변신 상태는 유지하고, 물약 버프·스킬 쿨만 초기화한다
+  const tfKey = (P.transformKey && TRANSFORMS[P.transformKey] && P.buffs && P.buffs.transform > 0) ? P.transformKey : null;
+  const tfRemain = tfKey ? P.buffs.transform : 0;
+  P.cls = S.cls; P.buffs = { haste: 0, transform: tfRemain, moveHaste: 0, atkHaste: 0, command: 0 }; P.transformKey = tfKey; P.skillCd = [0, 0, 0]; P.dead = false; P.stamina = 100;
   recalc(); clampVitals();
   P.hp = Math.max(1, P.hp);
   return true;
